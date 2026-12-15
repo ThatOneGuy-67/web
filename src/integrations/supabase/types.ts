@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "17.1"
   }
   public: {
     Tables: {
@@ -24,6 +24,7 @@ export type Database = {
           starts_at: string | null
           title: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           enabled?: boolean
@@ -52,6 +53,7 @@ export type Database = {
           poll_id: string
           voter_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -82,16 +84,17 @@ export type Database = {
           enabled: boolean
           ends_at: string | null
           id: string
-          options: Json
+          options: NonNullable<Json>
           question: string
           starts_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           enabled?: boolean
           ends_at?: string | null
           id?: string
-          options: Json
+          options: NonNullable<Json>
           question: string
           starts_at?: string | null
         }
@@ -100,7 +103,7 @@ export type Database = {
           enabled?: boolean
           ends_at?: string | null
           id?: string
-          options?: Json
+          options?: NonNullable<Json>
           question?: string
           starts_at?: string | null
         }
@@ -121,6 +124,7 @@ export type Database = {
           started_at: string
           visitor_id: string
         }
+        ComputedFields: never
         Insert: {
           browser?: string | null
           current_path?: string | null
@@ -157,6 +161,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -177,6 +182,7 @@ export type Database = {
           visit_count: number
           visitor_id: string
         }
+        ComputedFields: never
         Insert: {
           first_seen?: string
           id?: string
@@ -198,7 +204,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      get_admin_stats: { Args: never; Returns: Json }
+      get_admin_stats: { Args: Record<PropertyKey, never>; Returns: Json }
       get_poll_results:
         | { Args: { p_poll_ids: string[] }; Returns: Json }
         | { Args: { p_poll_ids: string[]; p_voter_id?: string }; Returns: Json }
@@ -213,7 +219,7 @@ export type Database = {
         Args: { p_session_id: string; p_visitor_id: string }
         Returns: undefined
       }
-      is_admin: { Args: never; Returns: boolean }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       submit_poll_vote: {
         Args: { p_option_index: number; p_poll_id: string; p_voter_id: string }
         Returns: Json
