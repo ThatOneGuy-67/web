@@ -12,7 +12,7 @@ import {
 } from '@/lib/settings';
 import { THEMES } from '@/lib/themes';
 import {
-  testWispReachable, DEFAULT_WISP_URL, clearCachedWispResult, resetController,
+  testWispReachable, DEFAULT_WISP_URL, clearCachedWispResult, resetController, findWorkingRelay,
 } from '@/lib/scramjet';
 import RotatingFacts from '@/components/RotatingFacts';
 import { setCanonical } from '@/lib/siteConfig';
@@ -105,7 +105,7 @@ const SettingsPage = () => {
     setWispTesting(true); setWispResult(null);
     clearCachedWispResult();
     const url = settings.wispUrl?.trim() || DEFAULT_WISP_URL;
-    setWispResult(await testWispReachable(url, { useCache: false }));
+    setWispResult(settings.autoWisp ? await findWorkingRelay() : await testWispReachable(url, { useCache: false }));
     setWispTesting(false);
   };
 
@@ -236,8 +236,11 @@ const SettingsPage = () => {
                 <Toggle label="Use built-in Scramjet proxy"
                   hint="Bundled in-app proxy via public Wisp server. No server setup needed."
                   checked={settings.useScramjet} onChange={v => update('useScramjet', v)} />
+                <Toggle label="Auto-select fastest relay"
+                  hint="Recommended. Tests connections in the background and reuses the fastest healthy relay. No manual choice needed."
+                  checked={settings.autoWisp} onChange={v => { clearCachedWispResult(); update('autoWisp', v); }} />
 
-                <Field label="Wisp relay URL" hint={`Override the WebSocket relay used by Scramjet. Leave blank for default (${DEFAULT_WISP_URL}).`}>
+                <Field label="Wisp relay URL" hint={`For manual selection, turn off Auto-select fastest relay. Leave blank for default (${DEFAULT_WISP_URL}).`}>
                   <div className="flex gap-2">
                     <input type="text" value={settings.wispUrl}
                       onChange={e => { update('wispUrl', e.target.value); clearCachedWispResult(); resetController(); setWispResult(null); }}
@@ -250,7 +253,7 @@ const SettingsPage = () => {
                     </button>
                   </div>
                 </Field>
-                <Toggle label="Use a Wisp server pool" hint="Try the listed relays in order when one is unavailable. One WebSocket URL per line."
+                <Toggle label="Use a Wisp server pool" hint="Include your listed relays in automatic selection. One WebSocket URL per line."
                   checked={settings.wispPoolEnabled} onChange={v => update('wispPoolEnabled', v)} />
                 <Field label="Wisp pool" hint="Advanced: public or self-hosted WebSocket relay URLs.">
                   <textarea value={settings.wispPool.join('\n')} onChange={e => update('wispPool', e.target.value.split(/\r?\n/).map(v => v.trim()).filter(Boolean))}
@@ -565,6 +568,12 @@ const SettingsPage = () => {
 
             {tab === 'performance' && (
               <>
+                <Toggle label="Proxy-only mode"
+                  hint="Skips wallpapers, stars, animations, polls, and dashboard extras on Home. Search, tabs, cloak, and Settings stay available. Turn off to restore your normal home."
+                  checked={settings.proxyOnly} onChange={v => update('proxyOnly', v)} />
+                <Toggle label="Auto-select fastest relay"
+                  hint="Recommended. Chooses a healthy low-latency relay in the background and reuses results instead of testing on every search. Turn off to use your custom relay."
+                  checked={settings.autoWisp} onChange={v => { clearCachedWispResult(); update('autoWisp', v); }} />
                 <Toggle
                   label="Pause animated wallpapers when tab is inactive"
                   hint="Stops GIF and video wallpapers from rendering while the browser tab is hidden. Reduces CPU and battery use."
@@ -599,6 +608,9 @@ const Toggle = ({ label, hint, checked, onChange }: { label: string; hint?: stri
     </div>
     <button
       type="button"
+      role="switch"
+      aria-label={label}
+      aria-checked={checked}
       onClick={() => onChange(!checked)}
       className={`relative w-11 h-6 rounded-full transition-colors shrink-0 flex items-center ${checked ? 'bg-primary' : 'bg-secondary'}`}>
       <span className={`block w-5 h-5 rounded-full bg-foreground shadow-md transition-transform duration-200 ${checked ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />

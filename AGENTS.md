@@ -1,1 +1,4 @@
 The legacy community chat remains in its same-origin document to preserve its existing scripts; its host supplies live theme tokens and the document uses unframed, token-based surfaces to integrate with the site.
+Relay health selection lives in src/lib/relaySelection.ts; cache probes and return the first healthy connection so dead relays cannot delay navigation.
+Proxy-only mode gates decorative Home content without overwriting appearance preferences, keeping the mode reversible.
+Keep the Scramjet controller across relay changes; update the transport instead to avoid repeated WASM and worker startup.

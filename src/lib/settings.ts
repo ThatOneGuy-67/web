@@ -34,22 +34,18 @@ export interface AppSettings {
   uiAnimations: boolean; // master toggle for hover/transition animations
   layoutStyle: 'browser' | 'hub'; // home layout: full browser dashboard vs minimal hub launcher
   // Performance
+  proxyOnly: boolean; // reversible lightweight home, retaining proxy and cloak
+  autoWisp: boolean; // select a healthy low-latency relay automatically
   pauseWallpaperWhenHidden: boolean; // pause GIF/video wallpaper when the tab is inactive
   wallpaperFps: 'auto' | '15' | '30' | '60'; // frame rate cap for animated wallpapers
   chatMatchTheme: boolean; // Chat page follows the active proxy theme preset
 }
 
 export const DEFAULT_WISP_POOL = [
-  'wss://motor-cycle-part.org/',
-  'wss://wisp.terbiumon.top/',
-  'wss://lichology.com/',
-  'wss://mages.io/',
-  'wss://definitelyscience.com/',
+  'wss://daydreamx.pro/wisp/',
+  'wss://wisp.terbiumon.top/wisp/',
   'wss://anura.pro/',
-  'wss://invisiproxy.com/',
   'wss://wisp.mercurywork.shop/',
-  'wss://nebulaproxy.io/',
-  'wss://relay.widgetry.org/',
 ];
 
 const DEFAULTS: AppSettings = {
@@ -84,6 +80,8 @@ const DEFAULTS: AppSettings = {
   uiAnimations: true,
   layoutStyle: 'hub',
   pauseWallpaperWhenHidden: true,
+  proxyOnly: false,
+  autoWisp: true,
   wallpaperFps: 'auto',
   chatMatchTheme: true,
 };
@@ -156,7 +154,8 @@ export function useSettings() {
     // Glass transparency
     root.style.setProperty('--glass-alpha', String(Math.max(0.1, Math.min(1, settings.glassOpacity / 100))));
     // Animations master switch
-    root.dataset.anim = settings.uiAnimations ? 'on' : 'off';
+    root.dataset.anim = settings.uiAnimations && !settings.proxyOnly ? 'on' : 'off';
+    root.dataset.proxyOnly = settings.proxyOnly ? 'on' : 'off';
     // Accent override (manual or auto-from-bg)
     const useOverride = settings.accentOverride || (settings.autoAccentFromBg && !!settings.backgroundImage);
     if (useOverride) {

@@ -9,6 +9,8 @@ declare global {
 
 export { DEFAULT_WISP_URL } from './siteConfig';
 import { DEFAULT_WISP_URL } from './siteConfig';
+import { loadSettings } from './settings';
+import { RelaySelector } from './relaySelection';
 
 export const RELAY_PRESETS: { name: string; url: string }[] = [
   { name: 'Default relay', url: DEFAULT_WISP_URL },
@@ -19,6 +21,7 @@ export const RELAY_PRESETS: { name: string; url: string }[] = [
 ].filter((r, i, arr) => arr.findIndex(o => o.url === r.url) === i);
 
 export function getWispUrl(): string {
+  if (loadSettings().autoWisp && selectedRelay) return selectedRelay;
   try {
     const raw = localStorage.getItem('snoopy-settings-v1');
     if (raw) {
@@ -26,10 +29,7 @@ export function getWispUrl(): string {
       if (s?.wispPoolEnabled && Array.isArray(s.wispPool)) {
         const pool = s.wispPool.filter((u: unknown): u is string => typeof u === 'string' && /^wss?:\/\//i.test(u.trim())).map((u: string) => u.trim());
         if (pool.length) {
-          const key = 'snoopy-wisp-pool-index';
-          const index = Number(sessionStorage.getItem(key) || '0') % pool.length;
-          sessionStorage.setItem(key, String(index + 1));
-          return pool[index];
+          return pool[0];
         }
       }
       if (s?.wispUrl && typeof s.wispUrl === 'string' && s.wispUrl.trim()) return s.wispUrl.trim();
@@ -78,7 +78,7 @@ export function getCachedWispResult(url = getWispUrl()): CachedResult | null {
   return sessionResult;
 }
 
-export function clearCachedWispResult() { sessionResult = null; }
+export function clearCachedWispResult() { sessionResult = null; relaySelector.clear(); selectedRelay = ''; }
 
 export type RetryEvent =
   | { kind: 'attempt'; attempt: number; total: number; url: string }
@@ -177,38 +177,36 @@ export function checkEnvironment(): { ok: boolean; message: string } {
  * block a single Wisp host, so failing over is the difference between "proxy
  * is broken" and "proxy works".
  */
+let selectedRelay = '';
+const relaySelector = new RelaySelector(url => rawTestWisp(url, 2000));
+
 export async function findWorkingRelay(
   preferred = getWispUrl(),
-  onEvent?: (e: RetryEvent) => void
+  onEvent?: (e: RetryEvent) => void,
+  excluded: string[] = []
 ): Promise<{ ok: boolean; url: string; message: string; pingMs?: number; tried: string[] }> {
   let configuredPool: string[] = [];
   try {
     const s = JSON.parse(localStorage.getItem('snoopy-settings-v1') || '{}');
     if (s?.wispPoolEnabled && Array.isArray(s.wispPool)) configuredPool = s.wispPool.filter((u: unknown): u is string => typeof u === 'string' && /^wss?:\/\//i.test(u.trim())).map((u: string) => u.trim());
   } catch {}
-  const candidates = [...new Set([preferred, ...configuredPool, ...RELAY_PRESETS.map(r => r.url)])];
-  // Probe every relay in parallel and keep the lowest-latency one. The
-  // preferred relay wins unless another is clearly faster (>80ms better),
-  // so we don't flip-flop between relays on every navigation.
-  const results = await Promise.all(candidates.map(url =>
-    testWispReachable(url, { retries: 1, timeoutMs: 3500, onEvent: url === preferred ? onEvent : undefined })
-      .then(r => ({ url, ...r }))
-      .catch((e: unknown) => ({ url, ok: false, message: String(e), pingMs: undefined as number | undefined }))
-  ));
-  const ok = results.filter(r => r.ok).sort((a, b) => (a.pingMs ?? 9999) - (b.pingMs ?? 9999));
-  if (ok.length) {
-    const pref = ok.find(r => r.url === preferred);
-    const best = pref && (pref.pingMs ?? 9999) - (ok[0].pingMs ?? 9999) <= 80 ? pref : ok[0];
-    return { ok: true, url: best.url, message: best.message, pingMs: best.pingMs, tried: candidates };
+  const settings = loadSettings();
+  const candidates = settings.autoWisp
+    ? [...new Set([preferred, ...configuredPool, ...RELAY_PRESETS.map(r => r.url)])]
+    : [settings.wispUrl.trim() || preferred];
+  // Reuse ranked healthy results. On a cold start, navigate as soon as one
+  // relay connects while the remaining probes finish in the background.
+  const result = await relaySelector.choose(candidates, excluded);
+  if (result.ok) {
+    if (settings.autoWisp) selectedRelay = result.url;
+    onEvent?.({ kind: 'success', url: result.url, pingMs: result.pingMs });
   }
-  const last = results.find(r => r.url === preferred) ?? results[results.length - 1];
-  return { ok: false, url: preferred, message: last?.message || 'No relay reachable', tried: candidates };
+  return result;
 }
 
 
 
 let controllerPromise: Promise<any> | null = null;
-let controllerWispUrl: string | null = null;
 
 function loadScript(src: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -265,6 +263,7 @@ function transportArgs(_kind: TransportKind, wisp: string) {
  * similar CDNs blocked (they surface as "tls handshake eof").
  */
 export async function switchRelay(wisp: string) {
+  if (loadSettings().autoWisp) selectedRelay = wisp;
   bareWisp = wisp;
   if (bareConn) await bareConn.setTransport(transportPath(transportKind), transportArgs(transportKind, wisp));
 }
@@ -292,7 +291,11 @@ export async function ensureTransport(): Promise<void> {
 export function prewarmProxy() {
   try {
     if (!checkEnvironment().ok) return;
-    const run = () => { getController().catch(() => {}); };
+    const run = () => {
+      // Relay probes and engine startup run concurrently, not on submit.
+      findWorkingRelay().catch(() => {});
+      getController().catch(() => {});
+    };
     const ric = (window as any).requestIdleCallback as ((cb: () => void) => void) | undefined;
     ric ? ric(run) : setTimeout(run, 1500);
   } catch { /* ignore */ }
@@ -315,8 +318,13 @@ export function openInAboutBlank(target: string, title = document.title, favicon
   let sameOrigin = false;
   try { sameOrigin = new URL(target, location.href).origin === location.origin; } catch { /* treat as external */ }
   if (sameOrigin) { frame.src = new URL(target, location.href).href; return; }
-  getController()
-    .then(async c => { await ensureTransport(); frame.src = new URL(c.encodeUrl(target), location.href).href; })
+  Promise.all([getController(), findWorkingRelay()])
+    .then(async ([c, relay]) => {
+      if (!relay.ok) throw new Error(relay.message);
+      await switchRelay(relay.url);
+      await ensureTransport();
+      frame.src = new URL(c.encodeUrl(target), location.href).href;
+    })
     .catch(() => { win.location.href = target; });
 }
 
@@ -412,21 +420,17 @@ async function repairLegacyScramjetDatabase(): Promise<void> {
   }
 export function getController(): Promise<any> {
   const wispUrl = getWispUrl();
-  if (!controllerPromise || controllerWispUrl !== wispUrl) {
-    controllerWispUrl = wispUrl;
+  if (!controllerPromise) {
     const p = init(wispUrl);
     controllerPromise = p;
     // A failed boot must not poison every later search until a page reload.
-    p.catch(() => { if (controllerPromise === p) { controllerPromise = null; controllerWispUrl = null; } });
-  } else if (bareConn && bareWisp !== wispUrl) {
-    bareWisp = wispUrl;
+    p.catch(() => { if (controllerPromise === p) controllerPromise = null; });
   }
   return controllerPromise;
 }
 
 export function resetController() {
   controllerPromise = null;
-  controllerWispUrl = null;
   clearCachedWispResult();
 }
 

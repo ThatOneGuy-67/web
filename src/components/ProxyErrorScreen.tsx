@@ -82,7 +82,7 @@ const ProxyErrorScreen = ({ url, errorMessage, onRetry, endpoint }: Props) => {
 
   const handleSwitchRelay = (newUrl: string) => {
     const s = loadSettings();
-    saveSettings({ ...s, wispUrl: newUrl });
+    saveSettings({ ...s, autoWisp: false, wispUrl: newUrl });
     setCurrentRelay(newUrl);
     push(`Switched relay to ${newUrl}`);
   };

@@ -1,5 +1,5 @@
-import { openInAboutBlank as openAboutBlank } from '@/lib/scramjet';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { openInAboutBlank as openAboutBlank, prewarmProxy } from '@/lib/scramjet';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Layers, Command as CommandIcon, BookmarkPlus, X, Palette } from 'lucide-react';
 import StarField from '@/components/StarField';
@@ -15,7 +15,6 @@ import type { SidebarView } from '@/lib/views';
 import TopMenu from '@/components/TopMenu';
 import CommandPalette from '@/components/CommandPalette';
 import Dashboard from '@/components/dashboard/Dashboard';
-import HubShell from '@/components/hub/HubShell';
 import AppsHub from '@/components/AppsHub';
 import ListView from '@/components/ListView';
 import DownloadsView from '@/components/DownloadsView';
@@ -32,11 +31,13 @@ import PollList from '@/components/PollList';
 import { THEMES, applyTheme } from '@/lib/themes';
 
 interface Tab { id: string; history: string[]; index: number; title: string; reloadKey: number; }
+const HubShell = lazy(() => import('@/components/hub/HubShell'));
 
 const Index = () => {
   const routerNavigate = useNavigate();
   const openSettings = useCallback(() => routerNavigate('/settings'), [routerNavigate]);
   const [settings, setSettings] = useSettings();
+  useEffect(() => { if (settings.useScramjet) prewarmProxy(); }, [settings.useScramjet]);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [showCloak, setShowCloak] = useState(false);
@@ -146,14 +147,14 @@ const Index = () => {
 
   // Auto accent
   useEffect(() => {
-    if (!settings.autoAccentFromBg || !settings.backgroundImage) return;
+    if (settings.proxyOnly || !settings.autoAccentFromBg || !settings.backgroundImage) return;
     let cancelled = false;
     extractDominantHue(settings.backgroundImage).then(h => {
       if (!cancelled && h !== null && h !== settings.accentHue) setSettings({ ...settings, accentHue: h });
     });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.backgroundImage, settings.autoAccentFromBg]);
+  }, [settings.backgroundImage, settings.autoAccentFromBg, settings.proxyOnly]);
 
   const openExternal = (url: string) => {
     if (settings.aboutBlankCloak) openAboutBlank(url);
@@ -222,7 +223,7 @@ const Index = () => {
 
   return (
     <div id="snoopy-root" className="min-h-screen relative">
-      {settings.backgroundImage && (
+      {!settings.proxyOnly && settings.backgroundImage && (
         <Wallpaper
           url={settings.backgroundImage}
           dim={settings.backgroundDim}
@@ -237,8 +238,8 @@ const Index = () => {
           }}
         />
       )}
-      {settings.showParticles && <StarField />}
-      <div className="noise-overlay" />
+      {!settings.proxyOnly && settings.showParticles && <StarField />}
+      {!settings.proxyOnly && <div className="noise-overlay" />}
 
       <div className="relative z-10 flex h-screen">
         <div className="flex-1 flex flex-col min-w-0">
@@ -304,9 +305,18 @@ const Index = () => {
               </div>
             ) : (
               <div className="h-full overflow-y-auto px-4 pb-8">
-                {view === 'home' && <AnnouncementList />}
-                {view === 'home' && <PollList />}
-                {view === 'home' && settings.layoutStyle === 'hub' && (
+                {view === 'home' && settings.proxyOnly && (
+                  <section className="max-w-3xl mx-auto text-center pt-16 space-y-6">
+                    <h1 className="text-4xl font-bold tracking-tight">TOG's Web</h1>
+                    <p className="text-muted-foreground text-sm">Proxy-only mode · Search, browse, and cloak without the extras.</p>
+                    <SearchBar onSearch={handleSearch} searchEngine={settings.searchEngine} onSearchEngineChange={engine => setSettings(s => ({ ...s, searchEngine: engine }))} />
+                    <button className="text-sm text-primary" onClick={openSettings}>Settings</button>
+                  </section>
+                )}
+                {view === 'home' && !settings.proxyOnly && <AnnouncementList />}
+                {view === 'home' && !settings.proxyOnly && <PollList />}
+                {view === 'home' && !settings.proxyOnly && settings.layoutStyle === 'hub' && (
+                  <Suspense fallback={<p className="text-muted-foreground text-center">Loading Home…</p>}>
                   <HubShell
                     pinnedIds={pinned.ids}
                     onSearch={handleSearch}
@@ -315,8 +325,9 @@ const Index = () => {
                     onOpenSettings={() => openSettings()}
                     searchEngine={settings.searchEngine} onSearchEngineChange={engine => setSettings(s => ({ ...s, searchEngine: engine }))}
                   />
+                  </Suspense>
                 )}
-                {view === 'home' && settings.layoutStyle !== 'hub' && (
+                {view === 'home' && !settings.proxyOnly && settings.layoutStyle !== 'hub' && (
                   <>
                     <section className="text-center pt-8 pb-6 px-4">
                       <div className="flex items-center justify-center gap-3 mb-3">

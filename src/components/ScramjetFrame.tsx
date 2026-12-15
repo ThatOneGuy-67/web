@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, CheckCircle2, ExternalLink } from 'lucide-react';
 import {
   getController, findWorkingRelay, checkEnvironment, getWispUrl,
-  describeEndpoint, type ProxyEndpoint, switchRelay, currentRelay, RELAY_PRESETS,
+  describeEndpoint, type ProxyEndpoint, switchRelay, currentRelay, ensureTransport,
 } from '@/lib/scramjet';
-import { loadSettings, saveSettings } from '@/lib/settings';
+import { loadSettings } from '@/lib/settings';
 import { perfStart } from '@/lib/perf';
 import ProxyErrorScreen from './ProxyErrorScreen';
 import RelayStatus from './RelayStatus';
@@ -44,20 +44,16 @@ const ScramjetFrame = ({ url }: Props) => {
         const env = checkEnvironment();
         if (!env.ok) throw new Error(env.message);
 
-        const relay = await findWorkingRelay();
+        const [relay, controller] = await Promise.all([findWorkingRelay(), getController()]);
         if (cancelled) return;
         if (!relay.ok) {
           throw new Error(`Wisp relay unreachable: ${relay.message} (tried ${relay.tried.join(', ')})`);
         }
-        // A failover relay becomes the new default so the whole app follows it.
-        if (relay.url !== getWispUrl()) {
-          const s = loadSettings();
-          saveSettings({ ...s, wispUrl: relay.url });
-        }
         setEndpoint(describeEndpoint(url, relay.url));
 
         setStatus('booting');
-        const controller = await getController();
+        await switchRelay(relay.url);
+        await ensureTransport();
         if (cancelled) return;
         controllerRef.current = controller;
 
@@ -163,23 +159,26 @@ const ScramjetFrame = ({ url }: Props) => {
             // Detect Scramjet's built-in error page and surface our recovery UI
             try {
               const doc = ref.current?.contentDocument;
+              // The initial empty iframe load is not a successful navigation.
+              if (doc?.URL === 'about:blank') return;
               if (doc) {
                 const txt = (doc.body?.innerText || '').slice(0, 2000);
                 const title = (doc.title || '').toLowerCase();
                 const looksLikeScramjetError =
                   /uh oh!/i.test(txt) &&
                   /updating scramjet|wisp|verify the server|administrator/i.test(txt);
-                if (looksLikeScramjetError || title.includes('error')) {
+                if (looksLikeScramjetError || title === 'proxy error' || title.includes('scramjet error')) {
                   // Try to extract a more specific message
                   // Relay blocked this site (TikTok etc.): retry once on another relay.
-                  const alt = RELAY_PRESETS.find(r => r.url !== currentRelay());
-                  if (alt && !triedFallback.current) {
+                  if (loadSettings().autoWisp && !triedFallback.current) {
                     triedFallback.current = true;
                     setStatus('loading');
-                    switchRelay(alt.url).then(() => {
-                      saveSettings({ ...loadSettings(), wispUrl: alt.url });
+                    findWorkingRelay(getWispUrl(), undefined, [currentRelay()]).then(async alt => {
+                      if (!alt.ok) throw new Error(alt.message);
+                      await switchRelay(alt.url);
+                      setEndpoint(describeEndpoint(url, alt.url, encoded));
                       frameRef.current?.go(url.startsWith('http') ? url : `https://${url}`);
-                    }).catch(() => {});
+                    }).catch(e => { setError(String(e)); setStatus('error'); });
                     return;
                   }
                   const m = txt.match(/There was an error loading[^\n]*/i);

@@ -108,6 +108,15 @@ html[data-anim="off"] *::after {
 }
 
 /* Animated stars background */
+html[data-proxy-only="on"] .glass-panel,
+html[data-proxy-only="on"] .glass-card {
+  backdrop-filter: none;
+  box-shadow: none;
+}
+html[data-proxy-only="on"] .glass-card:hover {
+  transform: none;
+}
+
 .stars-container {
   position: fixed;
   inset: 0;
