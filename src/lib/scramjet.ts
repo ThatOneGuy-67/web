@@ -461,15 +461,4 @@ export async function clearProxyCache(): Promise<{ cleared: string[]; errors: st
   return { cleared, errors };
 }
 
-/** Classify a raw error into something actionable for the user. */
-export function classifyError(message: string): { title: string; hint: string; tag: string } {
-  const m = (message || '').toLowerCase();
-  if (m.includes('headers is not iterable')) return { title: 'Transport glitch', hint: 'Scramjet transport got into a bad state. Try Repair Cache and retry.', tag: 'TRANSPORT' };
-  if (m.includes('connection_reset') || m.includes('reset')) return { title: 'Connection reset', hint: 'The site or relay closed the connection. Try switching relay.', tag: 'RESET' };
-  if (m.includes('name_not_resolved') || m.includes('dns')) return { title: 'DNS failure', hint: 'Could not resolve the hostname. Check the URL or your network.', tag: 'DNS' };
-  if (m.includes('failed to fetch') || m.includes('network')) return { title: 'Network error', hint: 'Relay or upstream is unreachable. Retry the connection.', tag: 'NETWORK' };
-  if (m.includes('websocket') || m.includes('wisp')) return { title: 'Relay offline', hint: 'The Wisp relay is unreachable. Switch relay or retry.', tag: 'RELAY' };
-  if (m.includes('refused') || m.includes('frame')) return { title: 'Embedding blocked', hint: 'The site refuses to be framed. Try Open in new tab.', tag: 'FRAME' };
-  if (m.includes('timeout') || m.includes('timed out')) return { title: 'Request timed out', hint: 'Try again — relay may be slow.', tag: 'TIMEOUT' };
-  return { title: 'Proxy failed to start', hint: 'Something went wrong. Try Retry, or Repair Cache.', tag: 'UNKNOWN' };
-}
+export { classifyError } from './proxyErrors';

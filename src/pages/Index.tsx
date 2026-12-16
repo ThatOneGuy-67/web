@@ -178,6 +178,24 @@ const Index = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.openInNewTab, settings.aboutBlankCloak]);
 
+  // Dedicated-tab recovery resumes only explicitly supplied HTTP(S) targets.
+  const resumedTarget = useRef(false);
+  useEffect(() => {
+    if (resumedTarget.current) return;
+    resumedTarget.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const target = params.get('proxyTarget');
+    if (!target) return;
+    try {
+      const url = new URL(target);
+      if (!['http:', 'https:'].includes(url.protocol)) return;
+      const id = crypto.randomUUID();
+      setTabs(prev => [...prev, { id, history: [url.href], index: 0, title: url.hostname, reloadKey: 0 }]);
+      setActiveTabId(id);
+      setView('home');
+    } catch { /* Ignore invalid launch targets. */ }
+  }, []);
+
   const handleSearch = (query: string) => {
     const isUrl = query.includes('.') && !query.includes(' ');
     const url = isUrl ? (query.startsWith('http') ? query : `https://${query}`) : buildSearchUrl(query, settings.searchEngine, settings);

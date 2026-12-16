@@ -1,4 +1,4 @@
-// sw v5 — real error surfacing. Bump this comment to force browsers to pick up a new worker.
+// sw v6 — preserve the injected WASM script loader. Bump this comment to force browsers to pick up a new worker.
 // Capture internal Scramjet errors (it often logs then returns an empty 500).
 let lastScramjetError = '';
 function describeError(e) {
@@ -65,9 +65,12 @@ function errorResponse(title, detail, status = 500) {
 async function handleRequest(event) {
   const url = new URL(event.request.url);
   const isProxied = url.pathname.includes(PROXY_SEGMENT);
+  // Scramjet injects its WASM URL as a script. Its fetch handler converts
+  // binary WASM to JavaScript; only ordinary WASM fetches use raw bytes.
+  const isWasmScript = url.pathname.endsWith('/scramjet/scramjet.wasm.wasm') && event.request.destination === 'script';
 
   // Serve Scramjet's own runtime files directly (but never the proxy route).
-  if (!isProxied && isScramjetAsset(url.pathname)) {
+  if (!isProxied && !isWasmScript && isScramjetAsset(url.pathname)) {
     return safeFetch(event.request);
   }
 
@@ -90,7 +93,7 @@ async function handleRequest(event) {
     return safeFetch(event.request);
   }
 
-  if (isProxied || scramjet.route(event)) {
+  if (isProxied || isWasmScript || scramjet.route(event)) {
     let res;
     try {
       res = await scramjet.fetch(event);

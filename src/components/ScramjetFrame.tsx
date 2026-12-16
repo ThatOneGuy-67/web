@@ -8,6 +8,7 @@ import { loadSettings } from '@/lib/settings';
 import { perfStart } from '@/lib/perf';
 import ProxyErrorScreen from './ProxyErrorScreen';
 import RelayStatus from './RelayStatus';
+import { classifyError, proxyDocumentError, dedicatedProxyUrl } from '@/lib/proxyErrors';
 
 interface Props {
   url: string;
@@ -146,6 +147,10 @@ const ScramjetFrame = ({ url }: Props) => {
             {status === 'booting' && 'Booting Scramjet proxy…'}
             {status === 'loading' && 'Loading page…'}
           </p>
+          <a href={dedicatedProxyUrl(directUrl, location.origin, import.meta.env.BASE_URL)} target="_blank" rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary transition-colors">
+            <ExternalLink className="w-3.5 h-3.5" /> Open app in dedicated tab
+          </a>
           <a href={directUrl} target="_blank" rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary transition-colors">
             <ExternalLink className="w-3.5 h-3.5" /> Open in new tab instead
@@ -162,15 +167,11 @@ const ScramjetFrame = ({ url }: Props) => {
               // The initial empty iframe load is not a successful navigation.
               if (doc?.URL === 'about:blank') return;
               if (doc) {
-                const txt = (doc.body?.innerText || '').slice(0, 2000);
-                const title = (doc.title || '').toLowerCase();
-                const looksLikeScramjetError =
-                  /uh oh!/i.test(txt) &&
-                  /updating scramjet|wisp|verify the server|administrator/i.test(txt);
-                if (looksLikeScramjetError || title === 'proxy error' || title.includes('scramjet error')) {
+                const pageError = proxyDocumentError(doc);
+                if (pageError) {
                   // Try to extract a more specific message
                   // Relay blocked this site (TikTok etc.): retry once on another relay.
-                  if (loadSettings().autoWisp && !triedFallback.current) {
+                  if (loadSettings().autoWisp && !triedFallback.current && ['UPSTREAM', 'TLS', 'RELAY', 'RESET', 'NETWORK', 'TIMEOUT'].includes(classifyError(pageError).tag)) {
                     triedFallback.current = true;
                     setStatus('loading');
                     findWorkingRelay(getWispUrl(), undefined, [currentRelay()]).then(async alt => {
@@ -181,8 +182,7 @@ const ScramjetFrame = ({ url }: Props) => {
                     }).catch(e => { setError(String(e)); setStatus('error'); });
                     return;
                   }
-                  const m = txt.match(/There was an error loading[^\n]*/i);
-                  setError(m ? m[0] : 'Scramjet failed to load the page');
+                  setError(pageError);
                   setStatus('error');
                   return;
                 }

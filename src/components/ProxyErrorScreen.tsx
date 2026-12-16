@@ -11,6 +11,7 @@ import {
 
 import { loadSettings, saveSettings } from '@/lib/settings';
 import CacheStatus from './CacheStatus';
+import { dedicatedProxyUrl } from '@/lib/proxyErrors';
 
 interface Props {
   url: string;
@@ -23,6 +24,7 @@ interface Props {
 const ProxyErrorScreen = ({ url, errorMessage, onRetry, endpoint }: Props) => {
   const target = url.startsWith('http') ? url : `https://${url}`;
   const classified = classifyError(errorMessage);
+  const permissionBlocked = classified.tag === 'WORKER_BLOCKED';
 
 
   const [log, setLog] = useState<string[]>([]);
@@ -41,6 +43,7 @@ const ProxyErrorScreen = ({ url, errorMessage, onRetry, endpoint }: Props) => {
     if (retrying) return;
     setRetrying(true);
     setLog([]);
+    if (permissionBlocked) { onRetry(); setRetrying(false); return; }
     push(`Retrying with relay ${currentRelay}`);
     const r = await testWispReachable(currentRelay, {
       useCache: false,
@@ -103,6 +106,8 @@ const ProxyErrorScreen = ({ url, errorMessage, onRetry, endpoint }: Props) => {
     ua: navigator.userAgent,
     online: navigator.onLine,
     secureContext: typeof window !== 'undefined' ? window.isSecureContext : null,
+    embedded: window.self !== window.top,
+    serviceWorkerController: navigator.serviceWorker?.controller?.scriptURL || null,
     serviceWorker: typeof navigator !== 'undefined' && 'serviceWorker' in navigator,
     time: new Date().toISOString(),
   }, null, 2);
@@ -155,6 +160,8 @@ const ProxyErrorScreen = ({ url, errorMessage, onRetry, endpoint }: Props) => {
             </dl>
           )}
 
+          <pre role="alert" className="rounded-lg bg-background/50 border border-border/50 p-3 text-xs text-foreground whitespace-pre-wrap break-words max-h-56 overflow-auto">{errorMessage}</pre>
+          <p className="text-xs text-muted-foreground">A dedicated tab keeps the proxy. Open in new tab uses the original website. About:blank does not bypass network rules.</p>
           <CacheStatus compact />
 
 
@@ -182,6 +189,11 @@ const ProxyErrorScreen = ({ url, errorMessage, onRetry, endpoint }: Props) => {
               Repair Cache
             </button>
 
+            <a href={dedicatedProxyUrl(target, location.origin, import.meta.env.BASE_URL)} target="_blank" rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm bg-background/60 border border-border hover:border-primary/50 transition-colors">
+              <ExternalLink className="w-4 h-4" /> Open app in dedicated tab
+            </a>
+
             <a href={target} target="_blank" rel="noopener noreferrer"
               className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm bg-background/60 border border-border hover:border-primary/50 transition-colors">
               <ExternalLink className="w-4 h-4" /> Open in new tab
@@ -189,7 +201,7 @@ const ProxyErrorScreen = ({ url, errorMessage, onRetry, endpoint }: Props) => {
 
             <button onClick={() => openAboutBlank(target)}
               className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm bg-background/60 border border-border hover:border-primary/50 transition-colors">
-              <Shield className="w-4 h-4" /> Stealth Mode
+              <Shield className="w-4 h-4" /> About:blank (Stealth Mode)
             </button>
 
             <button onClick={handleCopy}
@@ -202,7 +214,7 @@ const ProxyErrorScreen = ({ url, errorMessage, onRetry, endpoint }: Props) => {
           {/* auto + relay switcher */}
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <label className="inline-flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
-              <input type="checkbox" checked={autoMode} onChange={e => setAutoMode(e.target.checked)} className="accent-[hsl(var(--primary))]" />
+              <input type="checkbox" disabled={permissionBlocked} checked={autoMode} onChange={e => setAutoMode(e.target.checked)} className="accent-[hsl(var(--primary))]" />
               Auto-retry every 15s
               {autoMode && countdown > 0 && <span className="font-mono text-primary">· next in {countdown}s</span>}
             </label>
