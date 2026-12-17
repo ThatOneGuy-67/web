@@ -2,6 +2,13 @@
   "updated": "2026-09-14T00:00:00.000Z",
   "movies": [
     {
+      "id": "m-doomsday",
+      "type": "movie",
+      "title": "Avengers: Doomsday",
+      "poster": "https://cdn.jsdelivr.net/gh/ThatOneGuy-67/Movies@main/Pics/DD.jpg",
+      "link": "https://drive.google.com/file/d/1FL0TlxC7eJDilLaERX_YIo7phJy8-sxx/preview"
+    },
+    {
       "id": "m-sponge-out-of-water",
       "type": "movie",
       "title": "Sponge Out of Water",
