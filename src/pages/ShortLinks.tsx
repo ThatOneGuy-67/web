@@ -10,6 +10,7 @@ type ShortLink = {
   id: string;
   code: string;
   destination_url: string;
+  site_title?: string | null;
   created_at: string;
   click_count: number;
   last_clicked_at: string | null;
@@ -34,6 +35,29 @@ function getShortUrl(link: ShortLink): string {
   const url = new URL(basePath, window.location.origin);
   url.searchParams.set("go", link.code);
   return url.toString();
+}
+
+function siteTitleFromUrl(value: string): string {
+  try {
+    const host = new URL(value).hostname.toLowerCase().replace(/^www\\./, "");
+    const known: Record<string, string> = {
+      "youtube.com": "YouTube", "youtu.be": "YouTube", "roblox.com": "Roblox",
+      "discord.com": "Discord", "discord.gg": "Discord", "github.com": "GitHub",
+      "google.com": "Google", "docs.google.com": "Google Docs", "drive.google.com": "Google Drive",
+      "tiktok.com": "TikTok", "twitch.tv": "Twitch", "spotify.com": "Spotify",
+      "reddit.com": "Reddit", "wikipedia.org": "Wikipedia", "netflix.com": "Netflix",
+      "x.com": "X", "twitter.com": "X", "microsoft.com": "Microsoft", "apple.com": "Apple",
+    };
+    if (known[host]) return known[host];
+    const labels = host.split(".");
+    const name = labels.length > 1 ? labels[labels.length - 2] : labels[0];
+    return name.replace(/[-_]+/g, " ").replace(/\\b\\w/g, letter => letter.toUpperCase()) || host;
+  } catch {
+    return "Website";
+  }
+}
+function getSiteTitle(link: ShortLink): string {
+  return link.site_title?.trim() || siteTitleFromUrl(link.destination_url);
 }
 
 function readableDate(value: string | null): string {
@@ -139,6 +163,7 @@ export default function ShortLinks() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [destinationUrl, setDestinationUrl] = useState("");
+  const [siteTitle, setSiteTitle] = useState("");
   const [count, setCount] = useState("1");
   const [permissionConfirmed, setPermissionConfirmed] = useState(false);
   const [links, setLinks] = useState<ShortLink[]>([]);
@@ -239,12 +264,14 @@ export default function ShortLinks() {
       const data = await invoke({
         action: "create",
         destinationUrl: destination.href,
+        siteTitle: siteTitle.trim() || null,
         count: Number(count),
         permissionConfirmed: true,
       });
       const created = data.links ?? [];
       setLinks(previous => [...created, ...previous].slice(0, 100));
       setDestinationUrl("");
+      setSiteTitle("");
       setCount("1");
       setPermissionConfirmed(false);
       setNotice(`Created ${created.length} embedded link${created.length === 1 ? "" : "s"}.`);
@@ -353,8 +380,9 @@ export default function ShortLinks() {
 
         <section className="glass-panel p-5 md:p-6">
           <div className="mb-5 flex items-center gap-2"><WandSparkles className="h-5 w-5 text-primary" /><h2 className="text-lg font-semibold">Generate embedded links</h2></div>
-          <form onSubmit={createLinks} className="grid gap-4 md:grid-cols-[minmax(0,1fr)_150px_auto] md:items-end">
+          <form onSubmit={createLinks} className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(180px,220px)_130px_auto] md:items-end">
             <label className="block text-sm">Website to embed<input className={inputClass} type="url" inputMode="url" placeholder="https://example.com/page" value={destinationUrl} onChange={e => setDestinationUrl(e.target.value)} required maxLength={2048} /></label>
+            <label className="block text-sm">Site title (optional)<input className={inputClass} type="text" placeholder="YouTube, Roblox, etc." value={siteTitle} onChange={e => setSiteTitle(e.target.value)} maxLength={100} /></label>
             <label className="block text-sm">How many links?<select className={inputClass} value={count} onChange={e => setCount(e.target.value)}>{Array.from({ length: 20 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n} link{n === 1 ? "" : "s"}</option>)}</select></label>
             <button disabled={creating || !permissionConfirmed} className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-50"><Plus className="h-4 w-4" />{creating ? "Generating…" : "Generate"}</button>
           </form>
@@ -402,6 +430,7 @@ export default function ShortLinks() {
                         <a href={shortUrl} target="_blank" rel="noreferrer" className="break-all font-mono text-sm font-semibold text-primary hover:underline">{shortUrl}</a>
                         <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] text-muted-foreground">{Number(link.click_count || 0).toLocaleString()} clicks</span>
                       </div>
+                      <p className="mt-1 text-sm font-medium">{getSiteTitle(link)}</p>
                       <p className="mt-1 break-all text-xs text-muted-foreground" title={link.destination_url}>{link.destination_url}</p>
                       <p className="mt-2 text-[11px] text-muted-foreground">Created {readableDate(link.created_at)} · Last click {readableDate(link.last_clicked_at)}</p>
                     </div>

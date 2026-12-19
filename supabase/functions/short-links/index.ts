@@ -14,9 +14,9 @@ const cors = {
   "Content-Type": "application/json; charset=utf-8",
 };
 
-type Action = "create" | "list" | "delete" | "resolve" | "bot_create" | "bot_list" | "bot_delete" | "refresh_workers";
+type Action = "create" | "list" | "delete" | "resolve" | "bot_create" | "bot_list" | "bot_get" | "bot_update" | "bot_delete" | "refresh_workers";
 type LinkRow = {
-  id: string; code: string; destination_url: string; created_at: string; click_count: number;
+  id: string; code: string; destination_url: string; site_title: string | null; created_at: string; click_count: number;
   last_clicked_at: string | null; expires_at: string | null; worker_name: string | null;
   short_url: string | null; provider_status: string; created_via: string;
 };
@@ -30,6 +30,15 @@ function safeDestination(value: unknown): string | null {
   } catch { return null; }
 }
 function isCode(value: unknown): value is string { return typeof value === "string" && /^[A-Za-z0-9_-]{8,16}$/.test(value); }
+function cleanSiteTitle(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const title = value.trim().replace(/\s+/g, " ");
+  return title || null;
+}
+function validSiteTitle(value: unknown): boolean {
+  return value === undefined || value === null ||
+    (typeof value === "string" && value.trim().length >= 1 && value.trim().length <= 100);
+}
 function randomCode(length = 10): string {
   const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
   let result = "";
@@ -177,7 +186,7 @@ async function resolveCode(code: string): Promise<{ destinationUrl: string } | {
   return { destinationUrl };
 }
 
-async function createLinks(destinationUrl: string, count: number, createdBy: string | null, createdVia: "web" | "discord"): Promise<LinkRow[]> {
+async function createLinks(destinationUrl: string, count: number, createdBy: string | null, createdVia: "web" | "discord", siteTitle: string | null = null): Promise<LinkRow[]> {
   const subdomain = await workersSubdomain();
   const created: LinkRow[] = [];
   try {
@@ -186,9 +195,9 @@ async function createLinks(destinationUrl: string, count: number, createdBy: str
       const workerName = code;
       const shortUrl = await deployWorker(workerName, code, subdomain);
       const { data, error } = await db.from("short_links").insert({
-        code, destination_url: destinationUrl, created_by: createdBy, worker_name: workerName,
+        code, destination_url: destinationUrl, site_title: siteTitle, created_by: createdBy, worker_name: workerName,
         short_url: shortUrl, provider_status: "active", created_via: createdVia,
-      }).select("id, code, destination_url, created_at, click_count, last_clicked_at, expires_at, worker_name, short_url, provider_status, created_via").single();
+      }).select("id, code, destination_url, site_title, created_at, click_count, last_clicked_at, expires_at, worker_name, short_url, provider_status, created_via").single();
       if (error || !data) {
         try { await deleteWorker(workerName); } catch { /* best-effort cleanup */ }
         throw new Error(error?.message ?? "Could not save the new short link.");
@@ -238,31 +247,84 @@ Deno.serve(async (req: Request) => {
       return "error" in result ? json({ error: result.error }, result.status) : json({ destinationUrl: result.destinationUrl });
     }
 
-    if (action === "bot_create" || action === "bot_list" || action === "bot_delete") {
+    if (action === "bot_create" || action === "bot_list" || action === "bot_get" || action === "bot_update" || action === "bot_delete") {
       const auth = requireBot(req);
       if (auth instanceof Response) return auth;
+
       if (action === "bot_create") {
         if (body.permissionConfirmed !== true) return json({ error: "Confirm that you own this website or have permission to embed it." }, 400);
         const destination = safeDestination(body.destinationUrl);
         if (!destination) return json({ error: "Enter a valid http:// or https:// destination URL." }, 400);
+        if (!validSiteTitle(body.siteTitle)) return json({ error: "Site titles must be between 1 and 100 characters." }, 400);
         const count = Number(body.count ?? 1);
         if (!Number.isInteger(count) || count < 1 || count > 20) return json({ error: "Choose between 1 and 20 links." }, 400);
-        return json({ links: await createLinks(destination, count, null, "discord") }, 201);
+        return json({ links: await createLinks(destination, count, null, "discord", cleanSiteTitle(body.siteTitle)) }, 201);
       }
+
       if (action === "bot_list") {
-        const { data, error } = await db.from("short_links").select("id, code, destination_url, created_at, click_count, last_clicked_at, expires_at, worker_name, short_url, provider_status, created_via").order("created_at", { ascending: false }).limit(10);
+        const page = Number(body.page ?? 1);
+        const pageSize = 10;
+        if (!Number.isInteger(page) || page < 1 || page > 10000) return json({ error: "Choose a valid page number." }, 400);
+        const { data, error, count } = await db.from("short_links")
+          .select("id, code, destination_url, site_title, created_at, click_count, last_clicked_at, expires_at, worker_name, short_url, provider_status, created_via", { count: "exact" })
+          .order("created_at", { ascending: false })
+          .range((page - 1) * pageSize, page * pageSize - 1);
         if (error) return json({ error: "Unable to load short links." }, 500);
-        return json({ links: data ?? [] });
+        const total = count ?? 0;
+        return json({ links: data ?? [], total, page, pageSize, totalPages: Math.max(1, Math.ceil(total / pageSize)) });
       }
-      const code = String(body.code ?? "");
+
+      const code = String(body.code ?? "").trim();
       if (!isCode(code)) return json({ error: "Enter a valid link code." }, 400);
+
+      if (action === "bot_get") {
+        const { data, error } = await db.from("short_links")
+          .select("id, code, destination_url, site_title, created_at, click_count, last_clicked_at, expires_at, worker_name, short_url, provider_status, created_via")
+          .eq("code", code).maybeSingle();
+        if (error) return json({ error: "Unable to load that link." }, 500);
+        if (!data) return json({ error: "That link could not be found." }, 404);
+        return json({ link: data });
+      }
+
+      if (action === "bot_update") {
+        const updates: Record<string, unknown> = {};
+        if (Object.prototype.hasOwnProperty.call(body, "destinationUrl")) {
+          if (body.permissionConfirmed !== true) return json({ error: "Confirm that you own this website or have permission to embed it." }, 400);
+          const destination = safeDestination(body.destinationUrl);
+          if (!destination) return json({ error: "Enter a valid http:// or https:// destination URL." }, 400);
+          updates.destination_url = destination;
+        }
+        if (Object.prototype.hasOwnProperty.call(body, "siteTitle")) {
+          if (!validSiteTitle(body.siteTitle)) return json({ error: "Site titles must be between 1 and 100 characters." }, 400);
+          updates.site_title = cleanSiteTitle(body.siteTitle);
+        }
+        if (Object.prototype.hasOwnProperty.call(body, "expiresAt")) {
+          if (body.expiresAt === null) {
+            updates.expires_at = null;
+          } else if (typeof body.expiresAt === "string") {
+            const expiry = Date.parse(body.expiresAt);
+            if (!Number.isFinite(expiry) || expiry <= Date.now()) return json({ error: "The expiry date must be a valid future date." }, 400);
+            updates.expires_at = new Date(expiry).toISOString();
+          } else {
+            return json({ error: "The expiry date is invalid." }, 400);
+          }
+        }
+        if (Object.keys(updates).length === 0) return json({ error: "Choose a new destination, site title, or expiry setting." }, 400);
+        const { data, error } = await db.from("short_links").update(updates).eq("code", code)
+          .select("id, code, destination_url, site_title, created_at, click_count, last_clicked_at, expires_at, worker_name, short_url, provider_status, created_via")
+          .maybeSingle();
+        if (error) return json({ error: "Unable to update that link." }, 500);
+        if (!data) return json({ error: "That link could not be found." }, 404);
+        return json({ link: data, success: true });
+      }
+
       const { data: link, error } = await db.from("short_links").select("id").eq("code", code).maybeSingle();
       if (error) return json({ error: "Unable to find that link." }, 500);
       if (!link) return json({ error: "That link could not be found." }, 404);
       return json({ success: await deleteLink(link.id) });
     }
 
-    if (action !== "create" && action !== "list" && action !== "delete" && action !== "refresh_workers") return json({ error: "Unknown short-link action." }, 400);
+        if (action !== "create" && action !== "list" && action !== "delete" && action !== "refresh_workers") return json({ error: "Unknown short-link action." }, 400);
     const auth = await requireAdmin(req);
     if (auth instanceof Response) return auth;
 
@@ -287,7 +349,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "list") {
-      const { data, error } = await db.from("short_links").select("id, code, destination_url, created_at, click_count, last_clicked_at, expires_at, worker_name, short_url, provider_status, created_via").order("created_at", { ascending: false }).limit(100);
+      const { data, error } = await db.from("short_links").select("id, code, destination_url, site_title, created_at, click_count, last_clicked_at, expires_at, worker_name, short_url, provider_status, created_via").order("created_at", { ascending: false }).limit(100);
       if (error) { console.error("Short link list failed:", error); return json({ error: "Unable to load links." }, 500); }
       return json({ links: data ?? [] });
     }
@@ -297,7 +359,8 @@ Deno.serve(async (req: Request) => {
       if (!destination) return json({ error: "Enter a valid destination URL beginning with http:// or https://." }, 400);
       const count = Number(body.count ?? 1);
       if (!Number.isInteger(count) || count < 1 || count > 20) return json({ error: "You can generate between 1 and 20 links at a time." }, 400);
-      return json({ links: await createLinks(destination, count, auth.id, "web") }, 201);
+      if (!validSiteTitle(body.siteTitle)) return json({ error: "Site titles must be between 1 and 100 characters." }, 400);
+      return json({ links: await createLinks(destination, count, auth.id, "web", cleanSiteTitle(body.siteTitle)) }, 201);
     }
 
     const id = body.id;
