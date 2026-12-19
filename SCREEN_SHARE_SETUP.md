@@ -1,6 +1,6 @@
 # Screen Share in TOG's Web
 
-Screen Share is integrated into the existing TOG's Web Firebase project. It reuses the existing `VITE_SCREEN_MIRROR_FIREBASE_*` configuration and Firebase auth session; it does not need a second Firebase project or another Realtime Database.
+Screen Share uses a dedicated Firebase app and Realtime Database, configured with the `VITE_SCREEN_MIRROR_FIREBASE_*` variables. Keep it separate from Web Chat's Firebase data so room and signaling records do not mix with chat data.
 
 ## Where to open it
 
