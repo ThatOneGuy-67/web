@@ -266,7 +266,7 @@ Deno.serve(async (req: Request) => {
         const pageSize = 10;
         if (!Number.isInteger(page) || page < 1 || page > 10000) return json({ error: "Choose a valid page number." }, 400);
         const titleQuery = typeof body.titleQuery === "string" ? body.titleQuery.trim().slice(0, 80) : "";
-        if (titleQuery && !/^[\\p{L}\\p{N} .'-]+$/u.test(titleQuery)) return json({ error: "Use only letters, numbers, spaces, dots, apostrophes or hyphens in a title filter." }, 400);
+        if (titleQuery && !/^[A-Za-z0-9 .-]+$/.test(titleQuery)) return json({ error: "Use only letters, numbers, spaces, dots, apostrophes or hyphens in a title filter." }, 400);
         const columns = "id, code, destination_url, site_title, created_at, click_count, last_clicked_at, expires_at, worker_name, short_url, provider_status, created_via";
         const applyTitleFilter = (query: any) => titleQuery
           ? query.or("site_title.ilike.%" + titleQuery + "%,destination_url.ilike.%" + titleQuery + "%")
