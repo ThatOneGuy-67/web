@@ -40,6 +40,17 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Check optional Metered TURN configuration
+        env:
+          TURN_DOMAIN: ${{ secrets.VITE_SCREEN_MIRROR_TURN_DOMAIN || vars.VITE_SCREEN_MIRROR_TURN_DOMAIN }}
+          TURN_API_KEY: ${{ secrets.VITE_SCREEN_MIRROR_TURN_API_KEY || vars.VITE_SCREEN_MIRROR_TURN_API_KEY }}
+        run: |
+          if [ -n "$TURN_DOMAIN" ] && [ -n "$TURN_API_KEY" ]; then
+            echo "Metered TURN configuration detected."
+          else
+            echo "::warning::Metered TURN is not fully configured; the relay option will stay disabled."
+          fi
+
       - name: Inject chat passwords and build
         env:
           # GitHub Secrets/Variables override these defaults.
@@ -57,6 +68,13 @@ jobs:
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_DATABASE_URL: ${{ vars.VITE_FIREBASE_DATABASE_URL }}
           VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_SCREEN_MIRROR_FIREBASE_API_KEY: ${{ vars.VITE_SCREEN_MIRROR_FIREBASE_API_KEY }}
+          VITE_SCREEN_MIRROR_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_SCREEN_MIRROR_FIREBASE_AUTH_DOMAIN }}
+          VITE_SCREEN_MIRROR_FIREBASE_DATABASE_URL: ${{ vars.VITE_SCREEN_MIRROR_FIREBASE_DATABASE_URL }}
+          VITE_SCREEN_MIRROR_FIREBASE_PROJECT_ID: ${{ vars.VITE_SCREEN_MIRROR_FIREBASE_PROJECT_ID }}
+          VITE_SCREEN_MIRROR_FIREBASE_APP_ID: ${{ vars.VITE_SCREEN_MIRROR_FIREBASE_APP_ID }}
+          VITE_SCREEN_MIRROR_TURN_DOMAIN: ${{ secrets.VITE_SCREEN_MIRROR_TURN_DOMAIN || vars.VITE_SCREEN_MIRROR_TURN_DOMAIN }}
+          VITE_SCREEN_MIRROR_TURN_API_KEY: ${{ secrets.VITE_SCREEN_MIRROR_TURN_API_KEY || vars.VITE_SCREEN_MIRROR_TURN_API_KEY }}
           VITE_WISP_URL: ${{ vars.VITE_WISP_URL }}
           VITE_PROXY_URL: ${{ vars.VITE_PROXY_URL }}
           VITE_ASSET_ORIGIN: ${{ vars.VITE_ASSET_ORIGIN }}
@@ -94,8 +112,9 @@ jobs:
       - name: SPA fallback for client-side routes
         run: |
           cp dist/index.html dist/404.html
-          mkdir -p dist/links
+          mkdir -p dist/links dist/screenshare
           cp dist/index.html dist/links/index.html
+          cp dist/index.html dist/screenshare/index.html
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

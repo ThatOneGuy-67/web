@@ -14,6 +14,8 @@ TOG's Web is a collection of browser tools, entertainment and community features
 
 The site also includes a few smaller tools and quality-of-life features. Some pages rely on external services, so they may not be available on every deployment.
 
+- **Screen Share** — share a screen or watch a live room from Hub → Tools.
+
 ## Built with
 
 - React and TypeScript
