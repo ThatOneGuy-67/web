@@ -15,7 +15,7 @@ The bot manages the same short links shown in TOG's website. Changes made in Dis
 | `/set_link_expiry` | Set an expiry in days. |
 | `/clear_link_expiry` | Remove a link's expiry. |
 | `/delete_link` | Delete a link after confirmation. |
-| `/refresh_link_pages` | Update existing Cloudflare pages with the latest hide/show control. |
+| `/refresh_link_pages` | Refresh existing Cloudflare pages after a Worker template change. |
 
 ### Examples
 
@@ -25,7 +25,7 @@ The bot manages the same short links shown in TOG's website. Changes made in Dis
 - `/edit_link code:xxxxxxxxxx site_title:TOG` — change the display title.
 - `/delete_link code:xxxxxxxxxx` — opens a confirmation button.
 
-The `/linklist` command posts publicly so everyone in the channel can see it. Each site title is the clickable link; the list leaves out link codes, click counts, and status labels. Only allowlisted users can run the command. If there are multiple pages, anyone viewing the public post can use the page buttons.
+The `/linklist` command posts publicly so everyone in the channel can see it. Entries are numbered, and each site title is the clickable link. It leaves out link codes, click counts, and status labels. Only allowlisted users can run the command. If there are multiple pages, anyone viewing the public post can use the page buttons.
 
 ## Configuration
 

@@ -86,8 +86,62 @@ async function workersSubdomain(): Promise<string> {
 }
 function redirectWorkerSource(code: string): string {
   const target = `${supabaseUrl}/functions/v1/short-links`;
-  return "const RESOLVER_URL = __TOG_RESOLVER_URL__;\nconst CODE = __TOG_LINK_CODE__;\nfunction escapeHtml(value) {\n  return String(value).replaceAll(\"&\", \"&amp;\").replaceAll(\"<\", \"&lt;\").replaceAll(\">\", \"&gt;\").replaceAll(\"\\\"\", \"&quot;\").replaceAll(\"'\", \"&#39;\");\n}\nfunction viewerPage(destination, parentOrigin) {\n  const host = escapeHtml(destination.hostname);\n  const src = escapeHtml(destination.href);\n  const sandbox = destination.origin === parentOrigin\n    ? \"allow-scripts allow-forms allow-popups allow-modals\"\n    : \"allow-scripts allow-forms allow-same-origin allow-popups allow-modals\";\n  return `<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"dark\"><title>TOG Links — ${host}</title><style>\n    *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;background:#0b0d12;color:#f4f5f7}body{display:flex;flex-direction:column;min-height:100vh}.bar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 18px;background:#11141b;border-bottom:1px solid #272c37}.brand{font-weight:800;letter-spacing:.08em}.brand span{color:#8b93a5;font-weight:600}.source{min-width:0;text-align:right}.source strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}.source small{color:#929aaa;font-size:11px}.notice{padding:8px 18px;background:#141923;color:#aeb6c5;font-size:12px;border-bottom:1px solid #272c37}.viewer{flex:1;min-height:0;background:#fff}.viewer iframe{display:block;width:100%;height:100%;min-height:65vh;border:0;background:#fff}footer{padding:8px 18px;color:#727c8e;background:#11141b;font-size:11px;border-top:1px solid #272c37}.chrome-state{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}.chrome-toggle{position:fixed;z-index:10;top:12px;right:12px;padding:7px 11px;border:1px solid #3a4252;border-radius:999px;background:rgba(17,20,27,.94);color:#e7eaf0;font:600 11px system-ui;cursor:pointer;user-select:none;box-shadow:0 4px 18px rgba(0,0,0,.28)}.chrome-toggle .show{display:none}#togChrome:checked~.chrome-toggle .hide{display:none}#togChrome:checked~.chrome-toggle .show{display:inline}#togChrome:checked~.bar,#togChrome:checked~.notice,#togChrome:checked~footer{display:none}#togChrome:checked~.viewer{min-height:100vh}#togChrome:checked~.viewer iframe{height:100vh;min-height:100vh}@media(max-width:560px){.bar{padding:10px 12px}.notice{padding:8px 12px}.source strong{max-width:68vw}footer{padding:8px 12px}}\n  </style></head><body><input class=\"chrome-state\" type=\"checkbox\" id=\"togChrome\"><label class=\"chrome-toggle\" for=\"togChrome\"><span class=\"hide\">Hide TOG info</span><span class=\"show\">Show TOG info</span></label><header class=\"bar\"><div class=\"brand\">TOG <span>LINKS</span></div><div class=\"source\"><strong>${host}</strong><small>Embedded website</small></div></header><div class=\"notice\">This website is being shown inside TOG Links. Some sites do not allow embedding and may appear blank.</div><main class=\"viewer\"><iframe src=\"${src}\" title=\"Embedded website from ${host}\" sandbox=\"${sandbox}\" allow=\"autoplay; fullscreen; picture-in-picture\" allowfullscreen referrerpolicy=\"no-referrer\"></iframe></main><footer>Destination: ${host} · The address bar stays on this TOG link.</footer></body></html>`;\n}\nfunction errorPage(message) {\n  const safeMessage = escapeHtml(message);\n  return `<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>TOG Links</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0d12;color:#f4f5f7;font:15px system-ui;padding:24px}.card{max-width:460px;padding:28px;border:1px solid #303746;border-radius:18px;background:#141923}.muted{color:#aeb6c5;line-height:1.6}</style></head><body><section class=\"card\"><strong>TOG LINKS</strong><h1>Link unavailable</h1><p class=\"muted\">${safeMessage}</p></section></body></html>`;\n}\nexport default {\n  async fetch(request) {\n    const headers = {\n      \"Content-Type\": \"text/html; charset=utf-8\",\n      \"Cache-Control\": \"no-store\",\n      \"Referrer-Policy\": \"no-referrer\",\n      \"X-Content-Type-Options\": \"nosniff\",\n      \"Content-Security-Policy\": \"default-src 'none'; style-src 'unsafe-inline'; frame-src https: http:; object-src 'none'; base-uri 'none'; form-action 'none';\",\n      \"Permissions-Policy\": \"camera=(), microphone=(), geolocation=()\",\n    };\n    if (request.method !== \"GET\" && request.method !== \"HEAD\") return new Response(\"Method not allowed\", { status: 405 });\n    const requestUrl = new URL(request.url);\n    if (requestUrl.pathname.endsWith(\"/favicon.ico\")) return new Response(null, { status: 204 });\n    try {\n      const resolved = await fetch(RESOLVER_URL, {\n        method: \"POST\",\n        headers: { \"Content-Type\": \"application/json\" },\n        body: JSON.stringify({ action: \"resolve\", code: CODE }),\n        redirect: \"manual\",\n      });\n      const data = await resolved.json().catch(() => null);\n      if (!resolved.ok || typeof data?.destinationUrl !== \"string\") {\n        const message = data?.error || \"This TOG link could not be opened.\";\n        const status = [400, 404, 410, 500, 502, 503].includes(resolved.status) ? resolved.status : 502;\n        return new Response(request.method === \"HEAD\" ? null : errorPage(message), { status, headers });\n      }\n      const destination = new URL(data.destinationUrl);\n      if (![\"http:\", \"https:\"].includes(destination.protocol) || destination.username || destination.password) {\n        return new Response(request.method === \"HEAD\" ? null : errorPage(\"This link has an invalid destination.\"), { status: 502, headers });\n      }\n      return new Response(request.method === \"HEAD\" ? null : viewerPage(destination, requestUrl.origin), { status: 200, headers });\n    } catch {\n      return new Response(request.method === \"HEAD\" ? null : errorPage(\"The TOG link service is temporarily unavailable.\"), { status: 502, headers });\n    }\n  },\n};".replace("__TOG_RESOLVER_URL__", JSON.stringify(target)).replace("__TOG_LINK_CODE__", JSON.stringify(code));
+  return [
+    `const RESOLVER_URL = ${JSON.stringify(target)};`,
+    `const CODE = ${JSON.stringify(code)};`,
+    "function escapeHtml(value) {",
+    "  return String(value).replaceAll(\"&\", \"&amp;\").replaceAll(\"<\", \"&lt;\").replaceAll(\">\", \"&gt;\").replaceAll(\"\\\\\"\", \"&quot;\").replaceAll(\"'\", \"&#39;\");",
+    "}",
+    "function errorPage(message) {",
+    "  const safeMessage = escapeHtml(message);",
+    "  return '<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Page unavailable</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px system-ui;padding:24px}</style></head><body><p>' + safeMessage + '</p></body></html>';",
+    "}",
+    "function viewerPage(destination, parentOrigin) {",
+    "  const src = escapeHtml(destination.href);",
+    "  const sandbox = destination.origin === parentOrigin",
+    "    ? 'allow-scripts allow-forms allow-popups allow-modals'",
+    "    : 'allow-scripts allow-forms allow-same-origin allow-popups allow-modals';",
+    "  return '<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title></title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0}</style></head><body><iframe src=\"' + src + '\" title=\"Embedded website\" sandbox=\"' + sandbox + '\" allow=\"autoplay; fullscreen; picture-in-picture\" allowfullscreen referrerpolicy=\"no-referrer\"></iframe></body></html>';",
+    "}",
+    "export default {",
+    "  async fetch(request) {",
+    "    const headers = {",
+    "      'Content-Type': 'text/html; charset=utf-8',",
+    "      'Cache-Control': 'no-store',",
+    "      'Referrer-Policy': 'no-referrer',",
+    "      'X-Content-Type-Options': 'nosniff',",
+    "      'Content-Security-Policy': \"default-src 'none'; style-src 'unsafe-inline'; frame-src https: http:; object-src 'none'; base-uri 'none'; form-action 'none';\",",
+    "      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',",
+    "    };",
+    "    if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });",
+    "    const requestUrl = new URL(request.url);",
+    "    if (requestUrl.pathname.endsWith('/favicon.ico')) return new Response(null, { status: 204 });",
+    "    try {",
+    "      const resolved = await fetch(RESOLVER_URL, {",
+    "        method: 'POST',",
+    "        headers: { 'Content-Type': 'application/json' },",
+    "        body: JSON.stringify({ action: 'resolve', code: CODE }),",
+    "        redirect: 'manual',",
+    "      });",
+    "      const data = await resolved.json().catch(() => null);",
+    "      if (!resolved.ok || typeof data?.destinationUrl !== 'string') {",
+    "        const message = data?.error || 'This link could not be opened.';",
+    "        const status = [400, 404, 410, 500, 502, 503].includes(resolved.status) ? resolved.status : 502;",
+    "        return new Response(request.method === 'HEAD' ? null : errorPage(message), { status, headers });",
+    "      }",
+    "      const destination = new URL(data.destinationUrl);",
+    "      if (!['http:', 'https:'].includes(destination.protocol) || destination.username || destination.password) {",
+    "        return new Response(request.method === 'HEAD' ? null : errorPage('This link has an invalid destination.'), { status: 502, headers });",
+    "      }",
+    "      return new Response(request.method === 'HEAD' ? null : viewerPage(destination, requestUrl.origin), { status: 200, headers });",
+    "    } catch {",
+    "      return new Response(request.method === 'HEAD' ? null : errorPage('The link service is temporarily unavailable.'), { status: 502, headers });",
+    "    }",
+    "  },",
+    "};",
+  ].join("\n");
 }
+
 async function publishWorkerVersion(workerName: string, code: string): Promise<void> {
   const { accountId } = cfConfig();
   const accountPath = `/accounts/${encodeURIComponent(accountId)}`;

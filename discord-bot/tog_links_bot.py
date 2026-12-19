@@ -91,31 +91,30 @@ def linklist_embed(
     total_pages: int = 1,
     title_query: str | None = None,
 ) -> discord.Embed:
-    description = (
-        f"Showing sites matching **{discord.utils.escape_markdown(title_query)}**."
-        if title_query else "Browse the available sites below."
-    )
-    if not links:
-        description = (
-            f"No sites matched **{discord.utils.escape_markdown(title_query)}**."
-            if title_query else "There are no links to show right now."
-        )
+    if title_query:
+        description = f"Sites matching **{discord.utils.escape_markdown(title_query)}**"
+    else:
+        description = "Available sites"
 
     embed = discord.Embed(
         title="TOG LINKS",
         description=description,
         colour=discord.Colour.from_rgb(35, 39, 48),
     )
+
     if links:
+        first_number = ((page - 1) * 10) + 1
         entries = [
-            f"↗  **[{site_title(link)}]({short_link_url(link)})**"
-            for link in links
+            f"**{number}.**  ↗  **[{site_title(link)}]({short_link_url(link)})**"
+            for number, link in enumerate(links, start=first_number)
         ]
-        embed.description += "\n\n" + "\n\n".join(entries)
+        embed.description += "\n\n" + "\n".join(entries)
+    else:
+        embed.description += "\n\nNo links found."
 
-    embed.set_footer(text=f"Page {page} of {max(total_pages, 1)}")
+    if total_pages > 1:
+        embed.set_footer(text=f"Page {page} of {total_pages}")
     return embed
-
 
 class TOGLinksBot(commands.Bot):
     def __init__(self):
