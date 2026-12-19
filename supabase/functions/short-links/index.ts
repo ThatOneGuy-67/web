@@ -90,7 +90,7 @@ function redirectWorkerSource(code: string): string {
     `const RESOLVER_URL = ${JSON.stringify(target)};`,
     `const CODE = ${JSON.stringify(code)};`,
     "function escapeHtml(value) {",
-    "  return String(value).replaceAll(\"&\", \"&amp;\").replaceAll(\"<\", \"&lt;\").replaceAll(\">\", \"&gt;\").replaceAll(\"\\\\\"\", \"&quot;\").replaceAll(\"'\", \"&#39;\");",
+    "  return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll(String.fromCharCode(34), '&quot;');",
     "}",
     "function errorPage(message) {",
     "  const safeMessage = escapeHtml(message);",
