@@ -72,11 +72,13 @@ try {
     timeout: 60_000,
   });
   record('short links route responds', linksResponse?.status() === 200, `HTTP ${linksResponse?.status()}`);
-  await page.getByRole('heading', { name: 'Short Links', exact: true }).waitFor({
+  await page.getByRole('heading', { name: /^(Short Links|Administrator access required)$/ }).waitFor({
     state: 'visible',
     timeout: 30_000,
   });
-  record('short links manager renders', true);
+  const managerActions = await page.getByRole('button', { name: /Generate/ }).count();
+  const embedInputs = await page.getByLabel('Website to embed').count();
+  record('Short Links manager is hidden from non-admin visitors', managerActions === 0 && embedInputs === 0);
 
 
   // The public redirect uses a query parameter so GitHub Pages always serves
