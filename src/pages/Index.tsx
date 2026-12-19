@@ -286,6 +286,7 @@ const Index = () => {
                 onChangeLayout={l => setSettings(s => ({ ...s, layoutStyle: l }))}
                 onCycleTheme={cycleThemePreview}
                 onOpenAccount={() => routerNavigate('/account')}
+                onOpenShortLinks={() => routerNavigate('/links')}
               />
             </div>
 
