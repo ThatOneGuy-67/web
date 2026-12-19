@@ -20,7 +20,7 @@ type ShortLink = {
   created_via?: string;
 };
 
-type LinkResponse = { links?: ShortLink[]; error?: string };
+type LinkResponse = { links?: ShortLink[]; updated?: number; failed?: Array<{ code: string; error: string }>; error?: string };
 
 const inputClass =
   "mt-2 w-full rounded-xl border border-border bg-background/70 px-4 py-3 text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20";
@@ -47,6 +47,7 @@ export function ShortLinkRedirect() {
   const [searchParams] = useSearchParams();
   const code = pathCode ?? searchParams.get("go") ?? "";
   const [message, setMessage] = useState("Finding your link…");
+  const [destinationUrl, setDestinationUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -74,7 +75,8 @@ export function ShortLinkRedirect() {
           setMessage("This short link has an invalid destination.");
           return;
         }
-        window.location.replace(destination.href);
+        setDestinationUrl(destination.href);
+        setMessage("");
       } catch {
         setMessage("This short link has an invalid destination.");
       }
@@ -84,13 +86,40 @@ export function ShortLinkRedirect() {
     return () => { active = false; };
   }, [code]);
 
+  if (destinationUrl) {
+    const host = new URL(destinationUrl).hostname;
+    return (
+      <main className="flex min-h-screen flex-col bg-background">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
+          <div className="flex items-center gap-3">
+            <div className="grid h-9 w-9 place-items-center rounded-xl bg-primary/15 text-primary"><Link2 className="h-5 w-5" /></div>
+            <div><p className="font-bold">TOG Links</p><p className="text-xs text-muted-foreground">Embedded website</p></div>
+          </div>
+          <span className="max-w-[55vw] truncate rounded-lg bg-secondary px-3 py-2 text-sm font-medium">{host}</span>
+        </header>
+        <p className="border-b border-border bg-secondary/40 px-4 py-2 text-xs text-muted-foreground">
+          The original website is displayed below. Some sites prevent embedding and may appear blank.
+        </p>
+        <iframe
+          className="min-h-[70vh] w-full flex-1 bg-white"
+          src={destinationUrl}
+          title={`Embedded website: ${host}`}
+          sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals"
+          allow="autoplay; fullscreen; picture-in-picture"
+          allowFullScreen
+          referrerPolicy="no-referrer"
+        />
+      </main>
+    );
+  }
+
   return (
     <main className="grid min-h-screen place-items-center p-6">
       <section className="glass-panel w-full max-w-md p-7 text-center">
         <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-primary/15 text-primary">
           <Link2 className="h-6 w-6" />
         </div>
-        <h1 className="text-2xl font-bold">TOG's Short Links</h1>
+        <h1 className="text-2xl font-bold">TOG Links</h1>
         <p className="mt-3 text-sm text-muted-foreground">{message}</p>
         {message !== "Finding your link…" && (
           <Link to="/" className="mt-6 inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm hover:bg-secondary/60">
@@ -111,9 +140,11 @@ export default function ShortLinks() {
   const [password, setPassword] = useState("");
   const [destinationUrl, setDestinationUrl] = useState("");
   const [count, setCount] = useState("1");
+  const [permissionConfirmed, setPermissionConfirmed] = useState(false);
   const [links, setLinks] = useState<ShortLink[]>([]);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [refreshingWorkers, setRefreshingWorkers] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -200,6 +231,7 @@ export default function ShortLinks() {
     setNotice("");
     setCreating(true);
     try {
+      if (!permissionConfirmed) throw new Error("Confirm that you own this website or have permission to embed it.");
       const destination = new URL(destinationUrl.trim());
       if (destination.protocol !== "http:" && destination.protocol !== "https:") {
         throw new Error("Only http:// and https:// destinations are supported.");
@@ -208,12 +240,14 @@ export default function ShortLinks() {
         action: "create",
         destinationUrl: destination.href,
         count: Number(count),
+        permissionConfirmed: true,
       });
       const created = data.links ?? [];
       setLinks(previous => [...created, ...previous].slice(0, 100));
       setDestinationUrl("");
       setCount("1");
-      setNotice(`Created ${created.length} random short link${created.length === 1 ? "" : "s"}.`);
+      setPermissionConfirmed(false);
+      setNotice(`Created ${created.length} embedded link${created.length === 1 ? "" : "s"}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to create links.");
     } finally {
@@ -221,8 +255,26 @@ export default function ShortLinks() {
     }
   };
 
+  const refreshExistingLinks = async () => {
+    setRefreshingWorkers(true);
+    setError("");
+    setNotice("");
+    try {
+      const data = await invoke({ action: "refresh_workers" });
+      const failed = data.failed ?? [];
+      setNotice(`Updated ${data.updated ?? 0} existing Cloudflare link${(data.updated ?? 0) === 1 ? "" : "s"}.`);
+      if (failed.length) {
+        setError(failed.map(item => `${item.code}: ${item.error}`).join(" · "));
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to update existing links.");
+    } finally {
+      setRefreshingWorkers(false);
+    }
+  };
+
   const deleteLink = async (id: string) => {
-    if (!window.confirm("Delete this short link? Anyone using it will no longer be redirected.")) return;
+    if (!window.confirm("Delete this TOG link? Anyone using it will no longer be able to open it.")) return;
     setDeletingId(id);
     setError("");
     setNotice("");
@@ -300,16 +352,33 @@ export default function ShortLinks() {
         </header>
 
         <section className="glass-panel p-5 md:p-6">
-          <div className="mb-5 flex items-center gap-2"><WandSparkles className="h-5 w-5 text-primary" /><h2 className="text-lg font-semibold">Generate random links</h2></div>
+          <div className="mb-5 flex items-center gap-2"><WandSparkles className="h-5 w-5 text-primary" /><h2 className="text-lg font-semibold">Generate embedded links</h2></div>
           <form onSubmit={createLinks} className="grid gap-4 md:grid-cols-[minmax(0,1fr)_150px_auto] md:items-end">
-            <label className="block text-sm">Destination URL<input className={inputClass} type="url" inputMode="url" placeholder="https://example.com/page" value={destinationUrl} onChange={e => setDestinationUrl(e.target.value)} required maxLength={2048} /></label>
+            <label className="block text-sm">Website to embed<input className={inputClass} type="url" inputMode="url" placeholder="https://example.com/page" value={destinationUrl} onChange={e => setDestinationUrl(e.target.value)} required maxLength={2048} /></label>
             <label className="block text-sm">How many links?<select className={inputClass} value={count} onChange={e => setCount(e.target.value)}>{Array.from({ length: 20 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n} link{n === 1 ? "" : "s"}</option>)}</select></label>
-            <button disabled={creating} className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-50"><Plus className="h-4 w-4" />{creating ? "Generating…" : "Generate"}</button>
+            <button disabled={creating || !permissionConfirmed} className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-50"><Plus className="h-4 w-4" />{creating ? "Generating…" : "Generate"}</button>
           </form>
-          <p className="mt-3 text-xs text-muted-foreground">Each link gets a different random code but opens the same destination. You can generate up to 20 at once.</p>
+          <label className="mt-4 flex items-start gap-3 text-xs text-muted-foreground">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={permissionConfirmed} onChange={e => setPermissionConfirmed(e.target.checked)} required />
+            <span>I own this website or have permission to embed it in TOG Links.</span>
+          </label>
+          <p className="mt-3 text-xs text-muted-foreground">The Cloudflare link keeps its own address and displays the site in a frame. It does not proxy the site's files. Some websites block being embedded, and this does not bypass network filters.</p>
           {error && <p role="alert" className="mt-4 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
           {notice && <p role="status" className="mt-4 rounded-xl border border-primary/30 bg-primary/10 p-3 text-sm text-primary">{notice}</p>}
         </section>
+
+        {links.some(link => link.worker_name) && (
+          <section className="glass-panel mt-4 flex flex-wrap items-center justify-between gap-3 p-4">
+            <div className="min-w-0">
+              <h2 className="font-semibold">Update existing links</h2>
+              <p className="mt-1 text-xs text-muted-foreground">Links created before the embedded viewer update need their Cloudflare Worker refreshed once.</p>
+            </div>
+            <button onClick={() => void refreshExistingLinks()} disabled={refreshingWorkers} className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm hover:bg-secondary/60 disabled:opacity-50">
+              <RefreshCw className={`h-4 w-4 ${refreshingWorkers ? "animate-spin" : ""}`} />
+              {refreshingWorkers ? "Updating…" : "Update existing links"}
+            </button>
+          </section>
+        )}
 
         <section className="mt-6 grid gap-4 sm:grid-cols-3">
           <div className="glass-panel p-4"><p className="text-sm text-muted-foreground">Stored links loaded</p><p className="mt-1 text-3xl font-bold tabular-nums">{links.length}</p></div>
