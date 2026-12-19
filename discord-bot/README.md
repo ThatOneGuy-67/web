@@ -15,7 +15,7 @@ The bot manages the same short links shown in TOG's website. Changes made in Dis
 | `/set_link_expiry` | Set an expiry in days. |
 | `/clear_link_expiry` | Remove a link's expiry. |
 | `/delete_link` | Delete a link after confirmation. |
-| `/refresh_link_pages` | Refresh existing Cloudflare pages after a Worker template change. |
+| `/refresh_link_pages` | Update existing Cloudflare Workers to the clean full-screen embedded-site layout. |
 
 ### Examples
 
