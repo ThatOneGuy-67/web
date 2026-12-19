@@ -14,6 +14,10 @@ type ShortLink = {
   click_count: number;
   last_clicked_at: string | null;
   expires_at: string | null;
+  short_url?: string | null;
+  worker_name?: string | null;
+  provider_status?: string;
+  created_via?: string;
 };
 
 type LinkResponse = { links?: ShortLink[]; error?: string };
@@ -21,10 +25,14 @@ type LinkResponse = { links?: ShortLink[]; error?: string };
 const inputClass =
   "mt-2 w-full rounded-xl border border-border bg-background/70 px-4 py-3 text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20";
 
-function getShortUrl(code: string): string {
+function getShortUrl(link: ShortLink): string {
+  // New links use their dedicated workers.dev hostname. Older records keep
+  // their original site-based URL so previously generated links still work.
+  if (link.short_url) return link.short_url;
+
   const basePath = import.meta.env.BASE_URL || "/";
   const url = new URL(basePath, window.location.origin);
-  url.searchParams.set("go", code);
+  url.searchParams.set("go", link.code);
   return url.toString();
 }
 
@@ -229,12 +237,12 @@ export default function ShortLinks() {
     }
   };
 
-  const copyLink = async (code: string) => {
-    const url = getShortUrl(code);
+  const copyLink = async (link: ShortLink) => {
+    const url = getShortUrl(link);
     try {
       await navigator.clipboard.writeText(url);
-      setCopiedCode(code);
-      window.setTimeout(() => setCopiedCode(current => current === code ? null : current), 1800);
+      setCopiedCode(link.code);
+      window.setTimeout(() => setCopiedCode(current => current === link.code ? null : current), 1800);
     } catch {
       setError("Clipboard access was blocked. Copy the link from the address text instead.");
     }
@@ -306,7 +314,7 @@ export default function ShortLinks() {
         <section className="mt-6 grid gap-4 sm:grid-cols-3">
           <div className="glass-panel p-4"><p className="text-sm text-muted-foreground">Stored links loaded</p><p className="mt-1 text-3xl font-bold tabular-nums">{links.length}</p></div>
           <div className="glass-panel p-4"><p className="text-sm text-muted-foreground">Total clicks shown</p><p className="mt-1 text-3xl font-bold tabular-nums">{totalClicks.toLocaleString()}</p></div>
-          <div className="glass-panel p-4"><p className="text-sm text-muted-foreground">Link provider</p><p className="mt-1 text-lg font-semibold">Supabase</p><p className="text-xs text-muted-foreground">Free-tier backend</p></div>
+          <div className="glass-panel p-4"><p className="text-sm text-muted-foreground">Link provider</p><p className="mt-1 text-lg font-semibold">Cloudflare Workers</p><p className="text-xs text-muted-foreground">Dedicated workers.dev hosts</p></div>
         </section>
 
         <section className="glass-panel mt-6 overflow-hidden">
@@ -329,7 +337,7 @@ export default function ShortLinks() {
                       <p className="mt-2 text-[11px] text-muted-foreground">Created {readableDate(link.created_at)} · Last click {readableDate(link.last_clicked_at)}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <button onClick={() => void copyLink(link.code)} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs hover:bg-secondary/60"><Copy className="h-3.5 w-3.5" />{copiedCode === link.code ? "Copied" : "Copy"}</button>
+                      <button onClick={() => void copyLink(link)} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs hover:bg-secondary/60"><Copy className="h-3.5 w-3.5" />{copiedCode === link.code ? "Copied" : "Copy"}</button>
                       <a href={shortUrl} target="_blank" rel="noreferrer" aria-label="Open short link" className="rounded-lg border border-border p-2 hover:bg-secondary/60"><ExternalLink className="h-4 w-4" /></a>
                       <button onClick={() => void deleteLink(link.id)} disabled={deletingId === link.id} aria-label="Delete short link" className="rounded-lg border border-destructive/30 p-2 text-destructive hover:bg-destructive/10 disabled:opacity-50">{deletingId === link.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}</button>
                     </div>
