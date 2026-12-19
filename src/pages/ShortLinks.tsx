@@ -39,7 +39,7 @@ function getShortUrl(link: ShortLink): string {
 
 function siteTitleFromUrl(value: string): string {
   try {
-    const host = new URL(value).hostname.toLowerCase().replace(/^www\\./, "");
+    const host = new URL(value).hostname.toLowerCase().replace(/^www\./, "");
     const known: Record<string, string> = {
       "youtube.com": "YouTube", "youtu.be": "YouTube", "roblox.com": "Roblox",
       "discord.com": "Discord", "discord.gg": "Discord", "github.com": "GitHub",
@@ -51,7 +51,7 @@ function siteTitleFromUrl(value: string): string {
     if (known[host]) return known[host];
     const labels = host.split(".");
     const name = labels.length > 1 ? labels[labels.length - 2] : labels[0];
-    return name.replace(/[-_]+/g, " ").replace(/\\b\\w/g, letter => letter.toUpperCase()) || host;
+    return name.replace(/[-_]+/g, " ").replace(/\b\w/g, letter => letter.toUpperCase()) || host;
   } catch {
     return "Website";
   }

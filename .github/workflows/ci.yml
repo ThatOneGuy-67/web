@@ -25,6 +25,40 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate Discord bot commands
+        env:
+          DISCORD_BOT_TOKEN: validation-only
+          SUPABASE_FUNCTION_URL: https://example.supabase.co/functions/v1/short-links
+          TOG_LINKS_BOT_API_KEY: validation-only
+          ALLOWED_USER_IDS: "123456789012345678"
+        run: |
+          python -m pip install --disable-pip-version-check -r discord-bot/requirements.txt
+          python -m py_compile discord-bot/tog_links_bot.py
+          python - <<'PY'
+          import importlib.util
+          from pathlib import Path
+
+          path = Path("discord-bot/tog_links_bot.py")
+          spec = importlib.util.spec_from_file_location("tog_links_bot", path)
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          names = {command.name for command in module.bot.tree.get_commands()}
+          expected = {
+              "shorten", "create_link", "links", "link_info",
+              "edit_link", "set_link_expiry", "clear_link_expiry",
+              "delete_link",
+          }
+          missing = expected - names
+          if missing:
+              raise SystemExit(f"Discord commands not registered: {sorted(missing)}")
+          print(f"Discord bot validation passed: {len(expected)} slash commands registered.")
+          PY
+
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
