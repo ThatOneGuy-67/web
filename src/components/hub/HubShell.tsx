@@ -6,6 +6,7 @@ import ChatPage from './pages/ChatPage';
 import MoviesPage from './pages/MoviesPage';
 import MusicPage from './pages/MusicPage';
 import AIPage from './pages/AIPage';
+import ScreenShare from '@/pages/ScreenShare';
 
 import { HUB_NAV_ITEMS, type HubViewId } from '@/lib/hubNav';
 import { supabase } from '@/integrations/supabase/client';
@@ -59,6 +60,19 @@ const HubShell = ({ pinnedIds, onSearch, onOpen, onOpenApps, onOpenSettings, sea
     setView(id);
   }, [onOpenSettings]);
 
+  useEffect(() => {
+    const handleTourStep = (event: Event) => {
+      const detail = (event as CustomEvent<{ step: number }>).detail;
+
+      if (detail.step === 3) setView("games");
+      if (detail.step === 4) setView("chat");
+    };
+
+    window.addEventListener("tog:tour-step", handleTourStep);
+    return () =>
+      window.removeEventListener("tog:tour-step", handleTourStep);
+  }, []);
+
   return (
     <div className="flex flex-col md:flex-row min-h-full">
       <HubSidebar active={view} onSelect={handleSelect} enabledViews={enabledViews} maintenanceViews={maintenanceViews} />
@@ -82,6 +96,7 @@ const HubShell = ({ pinnedIds, onSearch, onOpen, onOpenApps, onOpenSettings, sea
           {view === 'music'  && <MusicPage />}
         </>}
         {view === 'ai'     && <AIPage />}
+        {view === 'screen-share' && <ScreenShare mode="share" onBack={() => setView('home')} />}
       </div>
     </div>
   );

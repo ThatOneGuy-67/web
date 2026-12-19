@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 
 export type HubViewId =
-  | 'home' | 'games' | 'chat' | 'movies' | 'music' | 'ai' | 'settings';
+  | 'home' | 'games' | 'chat' | 'movies' | 'music' | 'ai' | 'screen-share' | 'settings';
 
 export interface HubNavItem {
   id: HubViewId;
