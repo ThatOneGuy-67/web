@@ -49,6 +49,10 @@ try {
   await waitForVisibleAppContent();
   record('react renders', true);
 
+  // Dismiss the first-visit tour so later route checks can inspect the page underneath.
+  const skipTourButton = page.getByRole('button', { name: 'Skip tour' });
+  if (await skipTourButton.count()) await skipTourButton.click();
+
   // Screen Share must remain a direct route for invitation links; it is not a Navigate item.
   const screenShareUrl = new URL('screenshare', SITE).href;
   const screenShareResponse = await page.goto(screenShareUrl, {

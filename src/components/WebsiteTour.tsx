@@ -178,10 +178,13 @@ export default function WebsiteTour() {
   }, [location]);
 
   useEffect(() => {
-    const open = () => {
+    const open = (force = false) => {
+      const current = locationRef.current;
+      // A visitor opening a direct link (for example, a Screen Share invite)
+      // should see that page immediately, not a tour dialog over it.
+      if (!force && current.pathname !== "/") return;
       if (localStorage.getItem(KEY) === VERSION) return;
 
-      const current = locationRef.current;
       originalLocation.current =
         `${current.pathname}${current.search}${current.hash}`;
 
@@ -189,10 +192,11 @@ export default function WebsiteTour() {
       setAccountPrompt(false);
       window.dispatchEvent(new Event("tog:tour-start"));
     };
+    const restart = () => open(true);
 
     open();
-    window.addEventListener("tog:restart-tour", open);
-    return () => window.removeEventListener("tog:restart-tour", open);
+    window.addEventListener("tog:restart-tour", restart);
+    return () => window.removeEventListener("tog:restart-tour", restart);
   }, []);
 
   useEffect(() => {
