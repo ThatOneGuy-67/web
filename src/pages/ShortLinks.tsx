@@ -326,7 +326,7 @@ export default function ShortLinks() {
             links.length === 0 ? <div className="p-8 text-center"><Link2 className="mx-auto mb-2 h-8 w-8 text-muted-foreground" /><p className="font-medium">No short links yet</p><p className="mt-1 text-sm text-muted-foreground">Generate your first link above.</p></div> :
               <div className="divide-y divide-border">
                 {links.map(link => {
-                  const shortUrl = getShortUrl(link.code);
+                  const shortUrl = getShortUrl(link);
                   return <article key={link.id} className="grid gap-3 p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
