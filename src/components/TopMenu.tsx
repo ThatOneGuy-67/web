@@ -54,7 +54,7 @@ const TopMenu = ({ active, layoutStyle, themeId, onSelect, onOpenSettings, onOpe
     };
     void supabase.auth.getSession().then(({ data }) => checkAdmin(Boolean(data.session)));
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      void checkAdmin(Boolean(session));
+      window.setTimeout(() => { void checkAdmin(Boolean(session)); }, 0);
     });
     return () => { active = false; subscription.unsubscribe(); };
   }, []);
