@@ -72,7 +72,7 @@ try {
     timeout: 60_000,
   });
   record('short-link redirect URL responds', redirectResponse?.status() === 200, `HTTP ${redirectResponse?.status()}`);
-  await page.getByRole('heading', { name: "TOG's Short Links", exact: true }).waitFor({
+  await page.getByRole('heading', { name: "TOG Links", exact: true }).waitFor({
     state: 'visible',
     timeout: 30_000,
   });
