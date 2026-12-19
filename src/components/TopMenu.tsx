@@ -27,7 +27,7 @@ const navItems: { id: SidebarView; label: string; icon: typeof Home }[] = [
   { id: 'downloads', label: 'Downloads', icon: Download },
 ];
 
-const TopMenu = ({ active, layoutStyle, themeId, onSelect, onOpenSettings, onOpenPalette, onChangeLayout, onCycleTheme, onOpenAccount }: Props) => {
+const TopMenu = ({ active, layoutStyle, themeId, onSelect, onOpenSettings, onOpenPalette, onChangeLayout, onCycleTheme, onOpenAccount, onOpenShortLinks }: Props) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
