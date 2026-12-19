@@ -49,6 +49,22 @@ try {
   await waitForVisibleAppContent();
   record('react renders', true);
 
+  // Screen Share must remain a direct route for invitation links; it is not a Navigate item.
+  const screenShareUrl = new URL('screenshare', SITE).href;
+  const screenShareResponse = await page.goto(screenShareUrl, {
+    waitUntil: 'domcontentloaded',
+    timeout: 60_000,
+  });
+  record('Screen Share route responds', screenShareResponse?.status() === 200, `HTTP ${screenShareResponse?.status()}`);
+  await page.getByRole('heading', { name: 'Share your screen' }).waitFor({ timeout: 20_000 });
+  record('Screen Share page renders', true);
+  record('Public Lives panel renders', await page.getByRole('heading', { name: 'Public Lives' }).count() === 1);
+  record('Live Chat panel renders', await page.getByRole('heading', { name: 'Live Chat' }).count() === 1);
+  await page.goto(SITE, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  await waitForVisibleAppContent();
+
+  const supabaseUrl = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+  if (supabaseUrl) {
   // Check that the new short-link manager route is included in the deployed SPA.
   const linksUrl = new URL('links/', SITE).href;
   const linksResponse = await page.goto(linksUrl, {
@@ -80,8 +96,6 @@ try {
 
   // Confirm the Edge Function preflight accepts the visitor headers added by
   // the site's shared Supabase fetch wrapper.
-  const supabaseUrl = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-  if (supabaseUrl) {
     const preflight = await fetch(`${supabaseUrl}/functions/v1/short-links`, {
       method: 'OPTIONS',
       headers: {
@@ -95,8 +109,9 @@ try {
       allowedHeaders.includes('x-visitor-id') &&
       allowedHeaders.includes('x-session-id');
     record('short-links CORS allows visitor headers', corsOk, `HTTP ${preflight.status}; ${allowedHeaders}`);
+
   } else {
-    console.log('SKIP  short-links CORS check — SUPABASE_URL is not configured');
+    console.log('SKIP  Short Links checks — this deployment has no Supabase URL configured');
   }
 
   // Return to the home page for the proxy/runtime checks below.
