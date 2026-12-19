@@ -103,19 +103,30 @@ async def on_ready() -> None:
     log.info("TOG Links online as %s (%s)", bot.user, bot.user.id if bot.user else "unknown")
 
 
-@bot.tree.command(name="shorten", description="Create a TOG random short link")
-@app_commands.describe(url="Full http:// or https:// destination", count="How many links to create (1–20)")
+@bot.tree.command(name="shorten", description="Create a TOG embedded link for a site you have permission to embed")
+@app_commands.describe(
+    url="Full http:// or https:// website URL",
+    permission_confirmed="Confirm you own or have permission to embed this site",
+    count="How many links to create (1–20)",
+)
 async def shorten(
     interaction: discord.Interaction,
     url: str,
+    permission_confirmed: bool,
     count: app_commands.Range[int, 1, 20] = 1,
 ) -> None:
     if not is_allowed(interaction):
         await deny(interaction)
         return
+    if not permission_confirmed:
+        await interaction.response.send_message(
+            "TOG Links can only embed websites you own or have permission to embed.",
+            ephemeral=True,
+        )
+        return
     await interaction.response.defer(thinking=True, ephemeral=True)
     try:
-        result = await bot.api("bot_create", destinationUrl=url, count=count)
+        result = await bot.api("bot_create", destinationUrl=url, count=count, permissionConfirmed=True)
         items = result.get("links", [])
         if not items:
             raise RuntimeError("The service did not return any links.")
