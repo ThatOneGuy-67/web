@@ -207,10 +207,10 @@ try {
     record('proxy encodes URL under base path', proxy.encoded.startsWith(new URL(SITE).pathname), proxy.encoded);
     record('service worker controls smoke-test page', proxy.controlled, proxy.scope);
 
-    const targets = [
-      'https://example.com',
-      ...pick(local).slice(0, 8).map(g => new URL(g.f.replace(/^\/+/, ''), SITE).href),
-    ];
+    // Game assets hosted by this same GitHub Pages deployment are tested
+    // directly above. Keep the proxy check focused on an external destination;
+    // same-deployment targets are not a useful relay smoke test.
+    const targets = ['https://example.com'];
     for (const target of targets) {
       const result = await page.evaluate(async targetUrl => {
         const BASE = new URL(document.baseURI).pathname;
