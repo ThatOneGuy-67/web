@@ -9,6 +9,7 @@ import Settings from "./pages/Settings";
 import NotFound from "./pages/NotFound";
 import Admin from "./pages/Admin";
 import Account from "./pages/Account";
+import ShortLinks, { ShortLinkRedirect } from "./pages/ShortLinks";
 import { startVisitorTracking } from "./lib/visitorTracker";
 import SiteBanGate from "./components/SiteBanGate";
 
@@ -36,6 +37,8 @@ const App = () => {
               <Route path="/settings" element={<Settings />} />
               <Route path="/admin" element={<Admin />} />
               <Route path="/account" element={<Account />} />
+              <Route path="/links" element={<ShortLinks />} />
+              <Route path="/go/:code" element={<ShortLinkRedirect />} />
 
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
               <Route path="*" element={<NotFound />} />
