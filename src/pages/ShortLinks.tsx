@@ -104,7 +104,7 @@ export function ShortLinkRedirect() {
           className="min-h-[70vh] w-full flex-1 bg-white"
           src={destinationUrl}
           title={`Embedded website: ${host}`}
-          sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals"
+          sandbox={new URL(destinationUrl).origin === window.location.origin ? "allow-scripts allow-forms allow-popups allow-modals" : "allow-scripts allow-forms allow-same-origin allow-popups allow-modals"}
           allow="autoplay; fullscreen; picture-in-picture"
           allowFullScreen
           referrerPolicy="no-referrer"
