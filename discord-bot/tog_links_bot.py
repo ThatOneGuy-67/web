@@ -138,9 +138,10 @@ async def create_links_response(interaction: discord.Interaction, url: str, perm
         await interaction.followup.send(f"Could not create the link: {exc}", ephemeral=True)
 
 class LinksPagerView(discord.ui.View):
-    def __init__(self, owner_id: int, page: int, total_pages: int):
+    def __init__(self, owner_id: int, page: int, total_pages: int, title_query: str | None = None):
         super().__init__(timeout=180)
         self.owner_id, self.page, self.total_pages = owner_id, page, max(1, total_pages)
+        self.title_query = title_query
         self.previous_button.disabled = page <= 1
         self.next_button.disabled = page >= self.total_pages
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
@@ -151,7 +152,7 @@ class LinksPagerView(discord.ui.View):
     async def change_page(self, interaction: discord.Interaction, new_page: int):
         await interaction.response.defer()
         try:
-            result = await bot.api("bot_list", page=new_page)
+            result = await bot.api("bot_list", page=new_page, titleQuery=self.title_query)
             self.page = int(result.get("page", new_page))
             self.total_pages = max(1, int(result.get("totalPages", 1)))
             self.previous_button.disabled = self.page <= 1
@@ -213,9 +214,50 @@ async def links(interaction: discord.Interaction, page: app_commands.Range[int, 
         current = int(result.get("page", page))
         total_pages = max(1, int(result.get("totalPages", 1)))
         view = LinksPagerView(interaction.user.id, current, total_pages) if total_pages > 1 else None
-        await interaction.followup.send(embed=link_embed(result.get("links", []), current, total_pages, int(result.get("total", 0))), view=view, ephemeral=True)
+        send_options = {
+            "embed": link_embed(result.get("links", []), current, total_pages, int(result.get("total", 0))),
+            "ephemeral": True,
+        }
+        if view is not None:
+            send_options["view"] = view
+        await interaction.followup.send(**send_options)
     except Exception as exc:
         log.warning("List failed: %s", exc)
+        await interaction.followup.send(f"Could not load links: {exc}", ephemeral=True)
+
+@bot.tree.command(name="linklist", description="List all TOG links, optionally filtered by site title")
+@app_commands.describe(
+    title="Only show titles containing this text, e.g. TOG",
+    page="Page number (10 links per page)",
+)
+async def linklist(
+    interaction: discord.Interaction,
+    title: str | None = None,
+    page: app_commands.Range[int, 1, 10000] = 1,
+) -> None:
+    if not is_allowed(interaction):
+        await deny(interaction)
+        return
+    clean_title = title.strip()[:80] if title and title.strip() else None
+    await interaction.response.defer(thinking=True, ephemeral=True)
+    try:
+        result = await bot.api("bot_list", page=page, titleQuery=clean_title)
+        current = int(result.get("page", page))
+        total_pages = max(1, int(result.get("totalPages", 1)))
+        heading = f"TOG Links · {clean_title}" if clean_title else "All TOG Links"
+        view = LinksPagerView(interaction.user.id, current, total_pages, clean_title) if total_pages > 1 else None
+        send_options = {
+            "embed": link_embed(
+                result.get("links", []), current, total_pages,
+                int(result.get("total", 0)), title=heading,
+            ),
+            "ephemeral": True,
+        }
+        if view is not None:
+            send_options["view"] = view
+        await interaction.followup.send(**send_options)
+    except Exception as exc:
+        log.warning("Linklist failed: %s", exc)
         await interaction.followup.send(f"Could not load links: {exc}", ephemeral=True)
 
 @bot.tree.command(name="link_info", description="Show details for one TOG link")
@@ -278,6 +320,30 @@ async def clear_link_expiry(interaction: discord.Interaction, code: str):
     except Exception as exc:
         log.warning("Clear expiry failed: %s", exc)
         await interaction.followup.send(f"Could not clear expiry: {exc}", ephemeral=True)
+
+@bot.tree.command(name="refresh_link_pages", description="Update existing TOG link pages with the hide/show control")
+async def refresh_link_pages(interaction: discord.Interaction) -> None:
+    if not is_allowed(interaction):
+        await deny(interaction)
+        return
+    await interaction.response.defer(thinking=True, ephemeral=True)
+    try:
+        result = await bot.api("bot_refresh_workers")
+        updated = int(result.get("updated", 0))
+        total = int(result.get("total", 0))
+        failed = result.get("failed", [])
+        message = f"Updated {updated} of {total} existing TOG link pages."
+        if failed:
+            message += "\n\nSome links could not be updated:\n" + "\n".join(
+                f"• `{item.get('code', 'unknown')}` — {item.get('error', 'Unknown error')}"
+                for item in failed[:8]
+            )
+            if len(failed) > 8:
+                message += f"\n…and {len(failed) - 8} more."
+        await interaction.followup.send(message, ephemeral=True)
+    except Exception as exc:
+        log.warning("Worker refresh failed: %s", exc)
+        await interaction.followup.send(f"Could not refresh existing pages: {exc}", ephemeral=True)
 
 @bot.tree.command(name="delete_link", description="Delete a TOG link by its random code")
 @app_commands.describe(code="The random code from the TOG link")

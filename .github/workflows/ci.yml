@@ -49,9 +49,9 @@ jobs:
           spec.loader.exec_module(module)
           names = {command.name for command in module.bot.tree.get_commands()}
           expected = {
-              "shorten", "create_link", "links", "link_info",
+              "shorten", "create_link", "links", "linklist", "link_info",
               "edit_link", "set_link_expiry", "clear_link_expiry",
-              "delete_link",
+              "refresh_link_pages", "delete_link",
           }
           missing = expected - names
           if missing:
