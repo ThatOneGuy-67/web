@@ -50,7 +50,7 @@ try {
   record('react renders', true);
 
   // Check that the new short-link manager route is included in the deployed SPA.
-  const linksUrl = new URL('links', SITE).href;
+  const linksUrl = new URL('links/', SITE).href;
   const linksResponse = await page.goto(linksUrl, {
     waitUntil: 'domcontentloaded',
     timeout: 60_000,
@@ -61,6 +61,43 @@ try {
     timeout: 30_000,
   });
   record('short links manager renders', true);
+
+
+  // The public redirect uses a query parameter so GitHub Pages always serves
+  // the real index.html instead of returning a 404 for a dynamic /go/:code path.
+  const redirectUrl = new URL(SITE);
+  redirectUrl.searchParams.set('go', 'invalid123');
+  const redirectResponse = await page.goto(redirectUrl.href, {
+    waitUntil: 'domcontentloaded',
+    timeout: 60_000,
+  });
+  record('short-link redirect URL responds', redirectResponse?.status() === 200, `HTTP ${redirectResponse?.status()}`);
+  await page.getByRole('heading', { name: "TOG's Short Links", exact: true }).waitFor({
+    state: 'visible',
+    timeout: 30_000,
+  });
+  record('short-link redirect page renders', true);
+
+  // Confirm the Edge Function preflight accepts the visitor headers added by
+  // the site's shared Supabase fetch wrapper.
+  const supabaseUrl = (process.env.SUPABASE_URL || '').replace(/\\/+$/, '');
+  if (supabaseUrl) {
+    const preflight = await fetch(`${supabaseUrl}/functions/v1/short-links`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: new URL(SITE).origin,
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'apikey, authorization, content-type, x-client-info, x-session-id, x-visitor-id',
+      },
+    });
+    const allowedHeaders = (preflight.headers.get('access-control-allow-headers') || '').toLowerCase();
+    const corsOk = preflight.ok &&
+      allowedHeaders.includes('x-visitor-id') &&
+      allowedHeaders.includes('x-session-id');
+    record('short-links CORS allows visitor headers', corsOk, `HTTP ${preflight.status}; ${allowedHeaders}`);
+  } else {
+    console.log('SKIP  short-links CORS check — SUPABASE_URL is not configured');
+  }
 
   // Return to the home page for the proxy/runtime checks below.
   await page.goto(SITE, { waitUntil: 'domcontentloaded', timeout: 60_000 });
