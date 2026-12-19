@@ -215,24 +215,25 @@ export type Database = {
         }
         Returns: boolean
       }
-      heartbeat_session: {
-        Args: { p_session_id: string; p_visitor_id: string }
-        Returns: undefined
-      }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       submit_poll_vote: {
         Args: { p_option_index: number; p_poll_id: string; p_voter_id: string }
         Returns: Json
       }
-      track_session: {
+      record_visitor_activity: {
         Args: {
+          p_browser: string
+          p_current_path: string
+          p_device_type: string
+          p_is_online: boolean
+          p_last_activity: string
+          p_operating_system: string
+          p_referrer_domain: string | null
           p_session_id: string
-          p_started_at?: string
           p_visitor_id: string
         }
         Returns: undefined
       }
-      track_visitor: { Args: { p_visitor_id: string }; Returns: undefined }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user"
