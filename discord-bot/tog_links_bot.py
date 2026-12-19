@@ -84,6 +84,39 @@ def link_details_embed(link: dict[str, Any]) -> discord.Embed:
     embed.add_field(name="Created from", value=str(link.get("created_via") or "unknown").title(), inline=True)
     return embed
 
+
+def linklist_embed(
+    links: list[dict[str, Any]],
+    page: int = 1,
+    total_pages: int = 1,
+    title_query: str | None = None,
+) -> discord.Embed:
+    description = (
+        f"Showing sites matching **{discord.utils.escape_markdown(title_query)}**."
+        if title_query else "Browse the available sites below."
+    )
+    if not links:
+        description = (
+            f"No sites matched **{discord.utils.escape_markdown(title_query)}**."
+            if title_query else "There are no links to show right now."
+        )
+
+    embed = discord.Embed(
+        title="TOG LINKS",
+        description=description,
+        colour=discord.Colour.from_rgb(35, 39, 48),
+    )
+    if links:
+        entries = [
+            f"↗  **[{site_title(link)}]({short_link_url(link)})**"
+            for link in links
+        ]
+        embed.description += "\n\n" + "\n\n".join(entries)
+
+    embed.set_footer(text=f"Page {page} of {max(total_pages, 1)}")
+    return embed
+
+
 class TOGLinksBot(commands.Bot):
     def __init__(self):
         super().__init__(command_prefix="!", intents=discord.Intents.none())
@@ -141,13 +174,16 @@ async def create_links_response(interaction: discord.Interaction, url: str, perm
         await interaction.followup.send(f"Could not create the link: {exc}", ephemeral=True)
 
 class LinksPagerView(discord.ui.View):
-    def __init__(self, owner_id: int, page: int, total_pages: int, title_query: str | None = None):
+    def __init__(self, owner_id: int, page: int, total_pages: int, title_query: str | None = None, public: bool = False):
         super().__init__(timeout=180)
         self.owner_id, self.page, self.total_pages = owner_id, page, max(1, total_pages)
         self.title_query = title_query
+        self.public = public
         self.previous_button.disabled = page <= 1
         self.next_button.disabled = page >= self.total_pages
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if self.public:
+            return True
         if interaction.user.id != self.owner_id:
             await interaction.response.send_message("Only the person who opened this list can change its page.", ephemeral=True)
             return False
@@ -160,7 +196,11 @@ class LinksPagerView(discord.ui.View):
             self.total_pages = max(1, int(result.get("totalPages", 1)))
             self.previous_button.disabled = self.page <= 1
             self.next_button.disabled = self.page >= self.total_pages
-            await interaction.edit_original_response(embed=link_embed(result.get("links", []), self.page, self.total_pages, int(result.get("total", 0))), view=self)
+            if self.public:
+                embed = linklist_embed(result.get("links", []), self.page, self.total_pages, self.title_query)
+            else:
+                embed = link_embed(result.get("links", []), self.page, self.total_pages, int(result.get("total", 0)))
+            await interaction.edit_original_response(embed=embed, view=self)
         except Exception as exc:
             log.warning("List refresh failed: %s", exc)
             await interaction.followup.send(f"Could not load that page: {exc}", ephemeral=True)
@@ -228,7 +268,7 @@ async def links(interaction: discord.Interaction, page: app_commands.Range[int, 
         log.warning("List failed: %s", exc)
         await interaction.followup.send(f"Could not load links: {exc}", ephemeral=True)
 
-@bot.tree.command(name="linklist", description="List all TOG links, optionally filtered by site title")
+@bot.tree.command(name="linklist", description="Post a clean, public list of TOG links")
 @app_commands.describe(
     title="Only show titles containing this text, e.g. TOG",
     page="Page number (10 links per page)",
@@ -242,26 +282,32 @@ async def linklist(
         await deny(interaction)
         return
     clean_title = title.strip()[:80] if title and title.strip() else None
-    await interaction.response.defer(thinking=True, ephemeral=True)
+    await interaction.response.defer(thinking=True)
     try:
         result = await bot.api("bot_list", page=page, titleQuery=clean_title)
         current = int(result.get("page", page))
         total_pages = max(1, int(result.get("totalPages", 1)))
-        heading = f"TOG Links · {clean_title}" if clean_title else "All TOG Links"
-        view = LinksPagerView(interaction.user.id, current, total_pages, clean_title) if total_pages > 1 else None
+        view = (
+            LinksPagerView(
+                interaction.user.id, current, total_pages,
+                title_query=clean_title, public=True,
+            )
+            if total_pages > 1 else None
+        )
         send_options = {
-            "embed": link_embed(
-                result.get("links", []), current, total_pages,
-                int(result.get("total", 0)), title=heading,
+            "embed": linklist_embed(
+                result.get("links", []), current, total_pages, clean_title,
             ),
-            "ephemeral": True,
         }
         if view is not None:
             send_options["view"] = view
         await interaction.followup.send(**send_options)
     except Exception as exc:
         log.warning("Linklist failed: %s", exc)
-        await interaction.followup.send(f"Could not load links: {exc}", ephemeral=True)
+        await interaction.followup.send(
+            f"Could not load links: {exc}", ephemeral=True
+        )
+
 
 @bot.tree.command(name="link_info", description="Show details for one TOG link")
 @app_commands.describe(code="The random code from the TOG link")

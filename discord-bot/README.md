@@ -7,7 +7,7 @@ The bot manages the same short links shown in TOG's website. Changes made in Dis
 | Command | What it does |
 | --- | --- |
 | `/links` | Show all links, 10 per page. |
-| `/linklist` | Show all links, or filter by a title such as `TOG`. |
+| `/linklist` | Publicly post a clean list of links, optionally filtered by title. |
 | `/shorten` | Create one or more links. |
 | `/create_link` | Another create command. |
 | `/link_info` | Show details for a link code. |
@@ -25,7 +25,7 @@ The bot manages the same short links shown in TOG's website. Changes made in Dis
 - `/edit_link code:xxxxxxxxxx site_title:TOG` — change the display title.
 - `/delete_link code:xxxxxxxxxx` — opens a confirmation button.
 
-The list shows each site's saved title, or a friendly title inferred from its domain. It shows the generated TOG link as a clickable label and does not print the destination URL.
+The `/linklist` command posts publicly so everyone in the channel can see it. Each site title is the clickable link; the list leaves out link codes, click counts, and status labels. Only allowlisted users can run the command. If there are multiple pages, anyone viewing the public post can use the page buttons.
 
 ## Configuration
 
