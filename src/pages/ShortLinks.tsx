@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, Copy, ExternalLink, Link2, Loader2, LogOut, Plus,
   RefreshCw, ShieldCheck, Trash2, WandSparkles,
@@ -23,7 +23,9 @@ const inputClass =
 
 function getShortUrl(code: string): string {
   const basePath = import.meta.env.BASE_URL || "/";
-  return new URL(`${basePath}go/${code}`, window.location.origin).toString();
+  const url = new URL(basePath, window.location.origin);
+  url.searchParams.set("go", code);
+  return url.toString();
 }
 
 function readableDate(value: string | null): string {
@@ -33,7 +35,9 @@ function readableDate(value: string | null): string {
 }
 
 export function ShortLinkRedirect() {
-  const { code } = useParams<{ code: string }>();
+  const { code: pathCode } = useParams<{ code: string }>();
+  const [searchParams] = useSearchParams();
+  const code = pathCode ?? searchParams.get("go") ?? "";
   const [message, setMessage] = useState("Finding your link…");
 
   useEffect(() => {
