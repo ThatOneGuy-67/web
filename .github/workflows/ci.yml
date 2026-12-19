@@ -56,6 +56,14 @@ jobs:
           missing = expected - names
           if missing:
               raise SystemExit(f"Discord commands not registered: {sorted(missing)}")
+          edge_source = Path("supabase/functions/short-links/index.ts").read_text()
+          bot_source = path.read_text()
+          required_edge_features = ["chrome-state", "Show TOG info", "bot_refresh_workers", "titleQuery"]
+          missing_edge = [item for item in required_edge_features if item not in edge_source]
+          if missing_edge:
+              raise SystemExit(f"Edge Function is missing required features: {missing_edge}")
+          if "view=view, ephemeral=True" in bot_source:
+              raise SystemExit("Discord bot must not pass a None view to followup.send")
           print(f"Discord bot validation passed: {len(expected)} slash commands registered.")
           PY
 

@@ -107,7 +107,10 @@ class TOGLinksBot(commands.Bot):
         async with self.http_session.post(SUPABASE_FUNCTION_URL, json={"action": action, **payload}, headers=headers) as response:
             try: data = await response.json(content_type=None)
             except (aiohttp.ContentTypeError, ValueError): data = {"error": f"Link service returned HTTP {response.status}."}
-            if response.status >= 400: raise RuntimeError(str(data.get("error", f"Link service error ({response.status}).")))
+            if response.status >= 400:
+                message = str(data.get("error", f"Link service error ({response.status})."))
+                if data.get("code"): message += " [database code: " + str(data.get("code")) + "]"
+                raise RuntimeError(message)
             if not isinstance(data, dict): raise RuntimeError("Unexpected response from the link service.")
             return data
 
