@@ -80,7 +80,7 @@ try {
 
   // Confirm the Edge Function preflight accepts the visitor headers added by
   // the site's shared Supabase fetch wrapper.
-  const supabaseUrl = (process.env.SUPABASE_URL || '').replace(/\\/+$/, '');
+  const supabaseUrl = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
   if (supabaseUrl) {
     const preflight = await fetch(`${supabaseUrl}/functions/v1/short-links`, {
       method: 'OPTIONS',
