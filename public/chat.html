@@ -1766,8 +1766,17 @@ input::placeholder{
   </div>
 
   <input id="usernameInput" placeholder="Username (min 3 chars)">
-  <input id="adminPass" type="password" placeholder="Admin password (optional)">
+  <input id="adminPass" type="password" placeholder="Staff password (optional)">
   <button onclick="enterChat()">ENTER CHAT</button>
+  <details style="margin-top:12px;text-align:left">
+    <summary style="cursor:pointer;font-size:12px;color:#a1a1aa">Sign in or create a chat account</summary>
+    <input id="chatEmail" type="email" autocomplete="email" placeholder="Email">
+    <input id="chatPassword" type="password" autocomplete="current-password" placeholder="Password (8+ characters)">
+    <div style="display:flex;gap:8px">
+      <button type="button" onclick="signInChatAccount()">SIGN IN</button>
+      <button type="button" onclick="createChatAccount()">CREATE ACCOUNT</button>
+    </div>
+  </details>
 </div>
 
 <!-- CHAT -->
@@ -1883,15 +1892,21 @@ input::placeholder{
 </div>
 
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 
 <script>
 const firebaseConfig = {
-  apiKey: "AIzaSyAUh8VuVTZJ4kPZF203-bml44dtHCDQRl8",
-  authDomain: "snoopys-chat.firebaseapp.com",
-  databaseURL: "https://snoopys-chat-default-rtdb.firebaseio.com",
-  projectId: "snoopys-chat"
+  apiKey: "__FIREBASE_API_KEY__",
+  authDomain: "__FIREBASE_AUTH_DOMAIN__",
+  databaseURL: "__FIREBASE_DATABASE_URL__",
+  projectId: "__FIREBASE_PROJECT_ID__",
+  appId: "__FIREBASE_APP_ID__"
 };
+if (!firebaseConfig.apiKey || !firebaseConfig.databaseURL) {
+  document.body.innerHTML = '<main style="padding:2rem;font-family:system-ui;color:white;background:#090b10;min-height:100vh">Chat is not configured yet. Please contact the site owner.</main>';
+  throw new Error("Chat Firebase configuration is missing");
+}
 firebase.initializeApp(firebaseConfig);
 
 const adminDB = firebase.database().ref("admin");
@@ -2071,8 +2086,9 @@ const catGifs=[
   "https://media.tenor.com/JIS1Maf23kgAAAA1/chinese-cat.webp",
 ];
 
-function enterChat(){
+async function enterChat(){
   const inputName=usernameInput.value.trim();
+  const accountName = firebase.auth().currentUser?.email?.split("@")[0] || "";
   const pass=adminPass.value;
 
   if(pass===OWNER_PASSWORD){
@@ -2091,11 +2107,18 @@ function enterChat(){
     isMod=true;
     role="mod";
   } else {
-    username=inputName || new URLSearchParams(location.search).get("accountName") || "Guest";
+    username=inputName || new URLSearchParams(location.search).get("accountName") || accountName || "Guest";
     isAdmin=false;
     isMod=false;
     role="user";
     if(username.length<3) return alert("Username too short");
+  }
+
+  try {
+    if (!firebase.auth().currentUser) await firebase.auth().signInAnonymously();
+  } catch (error) {
+    alert("Unable to start a chat session. Check that Firebase Anonymous sign-in is enabled.");
+    return;
   }
 
   adminPanel.style.display = (role==="owner" || role==="admin") ? "block" : "none";
@@ -2122,6 +2145,30 @@ function enterChat(){
       switchRoom("general", publicRoomList[0]);
     });
   });
+}
+
+async function signInChatAccount(){
+  const email=document.getElementById("chatEmail").value.trim();
+  const password=document.getElementById("chatPassword").value;
+  if(!email || !password) return alert("Enter your email and password.");
+  try {
+    await firebase.auth().signInWithEmailAndPassword(email,password);
+    await enterChat();
+  } catch(error) {
+    alert("Could not sign in. Check your email, password, and connection.");
+  }
+}
+
+async function createChatAccount(){
+  const email=document.getElementById("chatEmail").value.trim();
+  const password=document.getElementById("chatPassword").value;
+  if(!email || password.length<8) return alert("Use an email and a password with at least 8 characters.");
+  try {
+    await firebase.auth().createUserWithEmailAndPassword(email,password);
+    await enterChat();
+  } catch(error) {
+    alert("Could not create that account. It may already exist, or the password may not meet Firebase requirements.");
+  }
 }
 
 function goBack(){
