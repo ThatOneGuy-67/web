@@ -33,8 +33,38 @@ try {
   // 1. App shell
   const res = await page.goto(SITE, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   record('app shell responds', res?.status() === 200, `HTTP ${res?.status()}`);
-  await page.waitForSelector('#root *', { timeout: 30_000 });
+  const waitForVisibleAppContent = () => page.waitForFunction(() => {
+    const root = document.querySelector('#root');
+    if (!root) return false;
+
+    return Array.from(root.querySelectorAll('main, header, h1, h2, section, input, button'))
+      .some(element => {
+        const rect = element.getBoundingClientRect();
+        const style = window.getComputedStyle(element);
+        return rect.width > 0 && rect.height > 0 &&
+          style.display !== 'none' && style.visibility !== 'hidden';
+      });
+  }, { timeout: 30_000 });
+
+  await waitForVisibleAppContent();
   record('react renders', true);
+
+  // Check that the new short-link manager route is included in the deployed SPA.
+  const linksUrl = new URL('links', SITE).href;
+  const linksResponse = await page.goto(linksUrl, {
+    waitUntil: 'domcontentloaded',
+    timeout: 60_000,
+  });
+  record('short links route responds', linksResponse?.status() === 200, `HTTP ${linksResponse?.status()}`);
+  await page.getByRole('heading', { name: 'Short Links', exact: true }).waitFor({
+    state: 'visible',
+    timeout: 30_000,
+  });
+  record('short links manager renders', true);
+
+  // Return to the home page for the proxy/runtime checks below.
+  await page.goto(SITE, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  await waitForVisibleAppContent();
 
   // 2. Runtime files under the deployed base path
   for (const file of ['sw.js', 'scramjet/scramjet.all.js', 'scramjet/scramjet.wasm.wasm', 'epoxy/index.mjs', 'baremux/worker.js']) {
