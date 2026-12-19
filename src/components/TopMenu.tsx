@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   MoreVertical, Home, AppWindow, Bookmark, History, Download, Settings,
-  Command as CommandIcon, LayoutGrid, Monitor, Palette, UserRound,
+  Command as CommandIcon, LayoutGrid, Monitor, Palette, UserRound, Link2,
 } from 'lucide-react';
 import type { SidebarView } from '@/lib/views';
 import { THEMES } from '@/lib/themes';
@@ -16,6 +16,7 @@ interface Props {
   onChangeLayout: (l: 'browser' | 'hub') => void;
   onCycleTheme: () => void;
   onOpenAccount: () => void;
+  onOpenShortLinks: () => void;
 }
 
 const navItems: { id: SidebarView; label: string; icon: typeof Home }[] = [
@@ -106,6 +107,7 @@ const TopMenu = ({ active, layoutStyle, themeId, onSelect, onOpenSettings, onOpe
             <span className="text-[10px] font-mono text-muted-foreground">⌃⇧T</span>
           </button>
           <button onClick={() => { onOpenAccount(); setOpen(false); }} className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-foreground/85 hover:bg-secondary/40"><UserRound className="w-4 h-4" /><span>Account</span></button>
+          <button onClick={() => { onOpenShortLinks(); setOpen(false); }} className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-foreground/85 hover:bg-secondary/40"><Link2 className="w-4 h-4" /><span>Short Links</span></button>
           <div className="px-3 pb-2 text-[10px] text-muted-foreground truncate">Current: {currentTheme?.name}</div>
 
           <div className="my-1 h-px bg-border/60" />
