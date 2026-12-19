@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import type { SidebarView } from '@/lib/views';
 import { THEMES } from '@/lib/themes';
+import { supabase } from '@/integrations/supabase/client';
 
 interface Props {
   active: SidebarView;
@@ -29,6 +30,7 @@ const navItems: { id: SidebarView; label: string; icon: typeof Home }[] = [
 
 const TopMenu = ({ active, layoutStyle, themeId, onSelect, onOpenSettings, onOpenPalette, onChangeLayout, onCycleTheme, onOpenAccount, onOpenShortLinks }: Props) => {
   const [open, setOpen] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -39,6 +41,32 @@ const TopMenu = ({ active, layoutStyle, themeId, onSelect, onOpenSettings, onOpe
     document.addEventListener('mousedown', h);
     return () => document.removeEventListener('mousedown', h);
   }, [open]);
+
+  useEffect(() => {
+    let active = true;
+    const checkAdmin = async (hasSession: boolean) => {
+      if (!hasSession) {
+        if (active) setIsAdmin(false);
+        return;
+      }
+      const { data, error } = await supabase.rpc('is_admin');
+      if (active) setIsAdmin(!error && data === true);
+    };
+    void supabase.auth.getSession().then(({ data }) => checkAdmin(Boolean(data.session)));
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      void checkAdmin(Boolean(session));
+    });
+    return () => { active = false; subscription.unsubscribe(); };
+  }, []);
+
+  useEffect(() => {
+    const handleTourStep = (event: Event) => {
+      const detail = (event as CustomEvent<{ step: number }>).detail;
+      if (detail.step === 1) setOpen(false);
+    };
+    window.addEventListener("tog:tour-step", handleTourStep);
+    return () => window.removeEventListener("tog:tour-step", handleTourStep);
+  }, []);
 
   const currentTheme = THEMES.find(t => t.id === themeId);
 
@@ -107,7 +135,7 @@ const TopMenu = ({ active, layoutStyle, themeId, onSelect, onOpenSettings, onOpe
             <span className="text-[10px] font-mono text-muted-foreground">⌃⇧T</span>
           </button>
           <button onClick={() => { onOpenAccount(); setOpen(false); }} className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-foreground/85 hover:bg-secondary/40"><UserRound className="w-4 h-4" /><span>Account</span></button>
-          <button onClick={() => { onOpenShortLinks(); setOpen(false); }} className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-foreground/85 hover:bg-secondary/40"><Link2 className="w-4 h-4" /><span>Short Links</span></button>
+          {isAdmin && <button onClick={() => { onOpenShortLinks(); setOpen(false); }} className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-foreground/85 hover:bg-secondary/40"><Link2 className="w-4 h-4" /><span>Short Links</span></button>}
           <div className="px-3 pb-2 text-[10px] text-muted-foreground truncate">Current: {currentTheme?.name}</div>
 
           <div className="my-1 h-px bg-border/60" />

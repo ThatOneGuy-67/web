@@ -239,6 +239,24 @@ const Index = () => {
   const proxyResolved = currentUrl ? buildProxyUrl(currentUrl, settings) : null;
   const currentBookmarked = !!activeTab && bookmarks.items.some(b => b.url === currentUrl);
 
+  useEffect(() => {
+    const handleTourStep = (event: Event) => {
+      const detail = (event as CustomEvent<{ step: number }>).detail;
+      if (detail.step === 2) {
+        setActiveTabId(null);
+        setView("home");
+      }
+      if (detail.step === 3 || detail.step === 4) {
+        setActiveTabId(null);
+        setView("home");
+        setSettings(current => ({ ...current, layoutStyle: "hub" }));
+      }
+    };
+    window.addEventListener("tog:tour-step", handleTourStep);
+    return () => window.removeEventListener("tog:tour-step", handleTourStep);
+  }, [setSettings]);
+
+
   return (
     <div id="snoopy-root" className="min-h-screen relative">
       {!settings.proxyOnly && settings.backgroundImage && (

@@ -10,6 +10,8 @@ import NotFound from "./pages/NotFound";
 import Admin from "./pages/Admin";
 import Account from "./pages/Account";
 import ShortLinks, { ShortLinkRedirect } from "./pages/ShortLinks";
+import ScreenShare from "./pages/ScreenShare";
+import WebsiteTour from "./components/WebsiteTour";
 import { startVisitorTracking } from "./lib/visitorTracker";
 import SiteBanGate from "./components/SiteBanGate";
 
@@ -39,6 +41,7 @@ const App = () => {
         <Sonner />
 
         <BrowserRouter basename={import.meta.env.BASE_URL}>
+          <WebsiteTour />
           <SiteBanGate>
             <Routes>
               <Route path="/" element={<RootRoute />} />
@@ -46,6 +49,7 @@ const App = () => {
               <Route path="/admin" element={<Admin />} />
               <Route path="/account" element={<Account />} />
               <Route path="/links" element={<ShortLinks />} />
+              <Route path="/screenshare" element={<ScreenShare mode="phone" />} />
               <Route path="/go/:code" element={<ShortLinkRedirect />} />
 
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}

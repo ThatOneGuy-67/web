@@ -24,7 +24,7 @@ const SearchBar = ({ onSearch, searchEngine = 'duckduckgo', onSearchEngineChange
   };
 
   return (
-    <div className="glass-panel p-2 w-full max-w-2xl mx-auto group focus-within:glow-border transition-all duration-300">
+    <div data-tour-target="search-bar" className="glass-panel p-2 w-full max-w-2xl mx-auto group focus-within:glow-border transition-all duration-300">
       <div className="flex items-center gap-3">
         <Search className="w-5 h-5 text-muted-foreground ml-2" />
         <input
